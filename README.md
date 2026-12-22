@@ -537,6 +537,12 @@ fly machine list                                     # must show exactly ONE mac
 
 ---
 
+## SlipGate (DNS tunnel, separate app)
+
+[SlipGate](https://github.com/anonvector/slipgate) (DNSTT / NoizDNS) can run next to this project as its **own Fly.io app**. It does not use BackPack or an Iran server, and nothing above changes. It does not run on Railway, which has no public UDP. Guide (Persian): [`slipgate/README.md`](slipgate/README.md).
+
+---
+
 ## Security
 
 - **3x-ui: change the password right away** (first boot is `admin` / `admin`). The Railway domain is public and gets scanned (on Fly.io only if you published the panel). You can also change the panel's Web Base Path in 3x-ui's settings.

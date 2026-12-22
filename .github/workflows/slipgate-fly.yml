@@ -1,0 +1,46 @@
+name: SlipGate on Fly.io (deploy and test)
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: slipgate-fly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      SLIPGATE: ${{ vars.SLIPGATE || 'true' }}
+      # The test talks to the IP directly, so it also passes before you own a domain.
+      SLIPGATE_DOMAIN: ${{ vars.SLIPGATE_DOMAIN || 'example.com' }}
+      SLIPGATE_PASSWORD: ${{ secrets.SLIPGATE_PASSWORD }}
+      FLY_REGION: ${{ vars.FLY_REGION }}
+      FLY_ORG: ${{ vars.FLY_ORG }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the token
+        run: test -n "$FLY_API_TOKEN" || { echo "Add the repository secret FLY_API_TOKEN, then re-run."; exit 1; }
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: App name
+        run: |
+          owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '-' | cut -c1-40)
+          echo "SLIPGATE_APP_NAME=${{ vars.SLIPGATE_APP_NAME }}" >> "$GITHUB_ENV"
+          [ -n "${{ vars.SLIPGATE_APP_NAME }}" ] || echo "SLIPGATE_APP_NAME=slipgate-${owner%-}" >> "$GITHUB_ENV"
+      - name: Deploy
+        id: deploy
+        run: bash slipgate/deploy.sh
+      - name: Test from outside
+        run: |
+          go install www.bamsoftware.com/git/dnstt.git/dnstt-client@latest
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          bash slipgate/test.sh "${{ steps.deploy.outputs.ip }}" "$SLIPGATE_APP_NAME" "$SLIPGATE_DOMAIN"

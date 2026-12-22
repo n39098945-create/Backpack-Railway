@@ -625,6 +625,12 @@ fly machine list                                     # باید دقیقاً ی�
 
 ---
 
+## SlipGate (تونل DNS، اپ جدا)
+
+[SlipGate](https://github.com/anonvector/slipgate) (DNSTT / NoizDNS) را می‌توان کنار این پروژه به شکل یک **اپ جدا روی Fly.io** بالا آورد. از BackPack و سرور ایران استفاده نمی‌کند و چیزی از راهنمای بالا عوض نمی‌شود. روی Railway اجرا نمی‌شود، چون ورودی عمومی UDP ندارد. راهنمای کامل: [`slipgate/README.md`](slipgate/README.md).
+
+---
+
 ## امنیت
 
 - **3x-ui: رمز را همان اول عوض کن** (اولین بار `admin` / `admin`). دامنهٔ Railway عمومی است و اسکن می‌شود (روی Fly.io فقط اگر پنل را عمومی کرده باشی). Web Base Path پنل را هم از تنظیمات 3x-ui می‌توانی عوض کنی.
