@@ -2,6 +2,31 @@ name: SlipGate on Fly.io (deploy and test)
 
 on:
   workflow_dispatch:
+    inputs:
+      domain:
+        description: "Your domain, e.g. mydomain.com (empty = variable SLIPGATE_DOMAIN, else example.com for a test)"
+        type: string
+        required: false
+      enable:
+        description: "SlipGate enabled"
+        type: boolean
+        default: true
+      disable:
+        description: "Tunnels to turn off, e.g. soar-direct,naive (empty = all ten on)"
+        type: string
+        required: false
+      naive_domain:
+        description: "NaiveProxy domain (empty = the domain itself)"
+        type: string
+        required: false
+      app_name:
+        description: "Fly app name (empty = slipgate-<your user name>)"
+        type: string
+        required: false
+      region:
+        description: "Fly region"
+        type: string
+        default: fra
 
 concurrency:
   group: slipgate-fly
@@ -13,34 +38,67 @@ permissions:
 jobs:
   deploy-and-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-      SLIPGATE: ${{ vars.SLIPGATE || 'true' }}
-      # The test talks to the IP directly, so it also passes before you own a domain.
-      SLIPGATE_DOMAIN: ${{ vars.SLIPGATE_DOMAIN || 'example.com' }}
+      # An input wins over the repository variable of the same meaning.
+      SLIPGATE: ${{ inputs.enable && (vars.SLIPGATE || 'true') || 'false' }}
+      SLIPGATE_DOMAIN: ${{ inputs.domain || vars.SLIPGATE_DOMAIN || 'example.com' }}
+      SLIPGATE_DISABLE: ${{ inputs.disable || vars.SLIPGATE_DISABLE }}
+      SLIPGATE_NAIVE_DOMAIN: ${{ inputs.naive_domain || vars.SLIPGATE_NAIVE_DOMAIN }}
+      SLIPGATE_APP_NAME: ${{ inputs.app_name || vars.SLIPGATE_APP_NAME }}
+      # A secret, not an input: inputs are visible to everyone who can see the run.
       SLIPGATE_PASSWORD: ${{ secrets.SLIPGATE_PASSWORD }}
-      FLY_REGION: ${{ vars.FLY_REGION }}
+      FLY_REGION: ${{ inputs.region || vars.FLY_REGION }}
       FLY_ORG: ${{ vars.FLY_ORG }}
+      # Versions of the test clients.
+      VAYDNS_REF: a0ff70110d5e96686ab8f4c8e1c44cd09be07a75
+      SLIPSTREAM_REF: 7de506b222c83ae97a19a618e33fe26899af1bd5
     steps:
       - uses: actions/checkout@v4
       - name: Check the token
         run: test -n "$FLY_API_TOKEN" || { echo "Add the repository secret FLY_API_TOKEN, then re-run."; exit 1; }
       - uses: superfly/flyctl-actions/setup-flyctl@master
-      - uses: actions/setup-go@v5
-        with:
-          go-version: stable
-          cache: false
       - name: App name
         run: |
-          owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '-' | cut -c1-40)
-          echo "SLIPGATE_APP_NAME=${{ vars.SLIPGATE_APP_NAME }}" >> "$GITHUB_ENV"
-          [ -n "${{ vars.SLIPGATE_APP_NAME }}" ] || echo "SLIPGATE_APP_NAME=slipgate-${owner%-}" >> "$GITHUB_ENV"
+          if [ -z "$SLIPGATE_APP_NAME" ]; then
+              owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '-' | cut -c1-40)
+              echo "SLIPGATE_APP_NAME=slipgate-${owner%-}" >> "$GITHUB_ENV"
+          fi
       - name: Deploy
         id: deploy
         run: bash slipgate/deploy.sh
-      - name: Test from outside
+      - uses: actions/setup-go@v5
+        if: env.SLIPGATE == 'true'
+        with:
+          go-version: stable
+          cache: false
+      - name: Cache the slipstream test client
+        if: env.SLIPGATE == 'true'
+        id: slipstream
+        uses: actions/cache@v4
+        with:
+          path: ~/clients/slipstream-client
+          key: slipstream-client-${{ runner.os }}-${{ env.SLIPSTREAM_REF }}
+      - name: Build the slipstream test client
+        if: env.SLIPGATE == 'true' && steps.slipstream.outputs.cache-hit != 'true'
         run: |
-          go install www.bamsoftware.com/git/dnstt.git/dnstt-client@latest
-          export PATH="$PATH:$(go env GOPATH)/bin"
-          bash slipgate/test.sh "${{ steps.deploy.outputs.ip }}" "$SLIPGATE_APP_NAME" "$SLIPGATE_DOMAIN"
+          git clone -q https://github.com/Mygod/slipstream-rust /tmp/slipstream
+          cd /tmp/slipstream
+          git checkout -q "$SLIPSTREAM_REF"
+          git submodule update --init --recursive -q
+          cargo build --release -p slipstream-client
+          mkdir -p ~/clients && cp target/release/slipstream-client ~/clients/
+      - name: Build the other test clients
+        if: env.SLIPGATE == 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq sshpass >/dev/null
+          mkdir -p ~/clients
+          GOBIN=$HOME/clients go install www.bamsoftware.com/git/dnstt.git/dnstt-client@latest
+          git clone -q https://github.com/net2share/vaydns /tmp/vaydns
+          (cd /tmp/vaydns && git checkout -q "$VAYDNS_REF" && go build -o ~/clients/vaydns-client ./vaydns-client)
+          (cd slipgate/test/soarfwd && go mod tidy && go build -o ~/clients/soarfwd .)
+          echo "$HOME/clients" >> "$GITHUB_PATH"
+      - name: Test every tunnel from outside
+        if: env.SLIPGATE == 'true'
+        run: bash slipgate/test.sh "${{ steps.deploy.outputs.ip }}" "$SLIPGATE_APP_NAME" "$SLIPGATE_DOMAIN"

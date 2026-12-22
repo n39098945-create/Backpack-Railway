@@ -537,9 +537,9 @@ fly machine list                                     # must show exactly ONE mac
 
 ---
 
-## SlipGate (DNS tunnel, separate app)
+## SlipGate (ten tunnels, separate app)
 
-[SlipGate](https://github.com/anonvector/slipgate) (DNSTT / NoizDNS) can run next to this project as its **own Fly.io app**. It does not use BackPack or an Iran server, and nothing above changes. It does not run on Railway, which has no public UDP. Guide (Persian): [`slipgate/README.md`](slipgate/README.md).
+[SlipGate](https://github.com/anonvector/slipgate) (DNSTT, Slipstream, VayDNS, Soar, NaiveProxy) can run next to this project as its **own Fly.io app**. It does not use BackPack or an Iran server, and nothing above changes. It does not run on Railway, which has no public UDP. Guide (Persian): [`slipgate/README.md`](slipgate/README.md).
 
 ---
 

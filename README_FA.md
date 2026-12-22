@@ -625,9 +625,9 @@ fly machine list                                     # باید دقیقاً ی�
 
 ---
 
-## SlipGate (تونل DNS، اپ جدا)
+## SlipGate (۱۰ تونل، اپ جدا)
 
-[SlipGate](https://github.com/anonvector/slipgate) (DNSTT / NoizDNS) را می‌توان کنار این پروژه به شکل یک **اپ جدا روی Fly.io** بالا آورد. از BackPack و سرور ایران استفاده نمی‌کند و چیزی از راهنمای بالا عوض نمی‌شود. روی Railway اجرا نمی‌شود، چون ورودی عمومی UDP ندارد. راهنمای کامل: [`slipgate/README.md`](slipgate/README.md).
+[SlipGate](https://github.com/anonvector/slipgate) (DNSTT، Slipstream، VayDNS، Soar، NaiveProxy) را می‌توان کنار این پروژه به شکل یک **اپ جدا روی Fly.io** بالا آورد. از BackPack و سرور ایران استفاده نمی‌کند و چیزی از راهنمای بالا عوض نمی‌شود. روی Railway اجرا نمی‌شود، چون ورودی عمومی UDP ندارد. راهنمای کامل: [`slipgate/README.md`](slipgate/README.md).
 
 ---
 

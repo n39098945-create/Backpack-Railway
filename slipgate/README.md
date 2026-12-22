@@ -2,12 +2,26 @@
 
 # SlipGate روی Fly.io
 
-تونل **DNS** (DNSTT و NoizDNS) با [SlipGate](https://github.com/anonvector/slipgate)، به شکل یک **اپ جدا** روی Fly.io. از BackPack، پنل‌ها و سرور ایران استفاده نمی‌کند و آن‌ها را تغییر نمی‌دهد.
+هر ۱۰ تونل [SlipGate](https://github.com/anonvector/slipgate)، به شکل یک **اپ جدا** روی Fly.io. از BackPack، پنل‌ها و سرور ایران استفاده نمی‌کند و آن‌ها را تغییر نمی‌دهد.
 
 </div>
 
+| تونل | دامنه | نوع |
+|---|---|---|
+| `dnstt-socks` (و NoizDNS) | `t.example.com` | SOCKS5 |
+| `dnstt-ssh` (و NoizDNS) | `ts.example.com` | SSH |
+| `slipstream-socks` | `s.example.com` | SOCKS5 |
+| `slipstream-ssh` | `ss.example.com` | SSH |
+| `vaydns-socks` | `v.example.com` | SOCKS5 |
+| `vaydns-ssh` | `vs.example.com` | SSH |
+| `soar-direct` | `r.example.com` | مستقیم (بدون رمز) |
+| `soar-ssh` | `rs.example.com` | SSH |
+| `naive-socks` | `example.com` | SOCKS5 |
+| `naive-ssh` | `example.com` | SSH |
+
 ```text
-SlipNet  ->  DNS resolver  ->  <dedicated IPv4>:53/udp  ->  SlipGate (Fly.io)  ->  Internet
+DNS tunnels:  SlipNet -> resolver -> <IPv4>:53/udp  -> SlipGate (Fly.io) -> Internet
+NaiveProxy:   SlipNet ------------> <IPv4>:443/tcp -> Caddy (Fly.io)    -> Internet
 ```
 
 <div dir="rtl">
@@ -33,7 +47,7 @@ SlipNet  ->  DNS resolver  ->  <dedicated IPv4>:53/udp  ->  SlipGate (Fly.io)  -
 - یک دامنه که رکوردهای DNS آن دست شماست
 - یک Fork از این مخزن
 
-**روی Railway اجرا نمی‌شود:** تونل DNS به UDP روی پورت 53 نیاز دارد و Railway ورودی عمومی UDP ندارد.
+**روی Railway اجرا نمی‌شود:** تونل‌های DNS به UDP روی پورت 53 نیاز دارند و Railway ورودی عمومی UDP ندارد.
 
 <a id="نصب"></a>
 
@@ -43,18 +57,24 @@ SlipNet  ->  DNS resolver  ->  <dedicated IPv4>:53/udp  ->  SlipGate (Fly.io)  -
 
 ۲. در Fly.io یک **Org token** بسازید.
 
-۳. در فورک، **Settings ← Secrets and variables ← Actions**:
+۳. در فورک، **Settings ← Secrets and variables ← Actions ← Secrets**، ‏`FLY_API_TOKEN` را بسازید. توکن را هیچ‌وقت در فایل‌های مخزن، کادرهای workflow یا چت ننویسید.
 
-- در تب Secrets: ‏`FLY_API_TOKEN`
-- در تب Variables: ‏`SLIPGATE_DOMAIN` (مثلاً `mydomain.com`، بدون `t.` و `https`)
+۴. **Actions ← SlipGate on Fly.io (deploy and test) ← Run workflow**. کادرها:
 
-توکن را هیچ‌وقت در فایل‌های مخزن یا چت ننویسید.
+| کادر | چه بنویسید |
+|---|---|
+| `domain` | دامنهٔ خودتان، مثلاً `mydomain.com` (بدون `https`). خالی = `example.com` برای تست اولیه |
+| `enable` | تیک‌خورده = روشن |
+| `disable` | تونل‌هایی که نمی‌خواهید، مثلاً `soar-direct,naive`. خالی = هر ۱۰ تا |
+| `naive_domain` | فقط اگر NaiveProxy روی دامنهٔ دیگری باشد |
+| `app_name` | خالی = `slipgate-<username>` |
+| `region` | `fra` |
 
-۴. **Actions ← SlipGate on Fly.io (deploy and test) ← Run workflow**
+کادرها ذخیره نمی‌شوند. اگر نمی‌خواهید هر بار پر کنید، در تب **Variables** مقدار `SLIPGATE_DOMAIN` (و در صورت نیاز `SLIPGATE_DISABLE`) را بگذارید.
 
-workflow این کارها را می‌کند: ساخت اپ، Volume و IPv4 اختصاصی، دیپلوی، و تست از بیرون. IPv4 در لاگ مرحلهٔ **Deploy** با عبارت `Dedicated IPv4` چاپ می‌شود.
+workflow اپ، Volume و IPv4 اختصاصی را می‌سازد، دیپلوی می‌کند و همهٔ تونل‌ها را از بیرون تست می‌کند. IPv4 در لاگ مرحلهٔ **Deploy** چاپ می‌شود. اولین اجرا چند دقیقه طول می‌کشد، چون کلاینت تست Slipstream ساخته می‌شود.
 
-۵. [رکوردهای DNS](#dns) را بسازید و workflow را دوباره اجرا کنید تا مسیر دامنه هم تست شود.
+۵. [رکوردهای DNS](#dns) را بسازید و workflow را دوباره اجرا کنید.
 
 <a id="dns"></a>
 
@@ -66,14 +86,22 @@ workflow این کارها را می‌کند: ساخت اپ، Volume و IPv4 ا
 |---|---|---|
 | `A` | `ns` | IPv4 اختصاصی اپ |
 | `NS` | `t` | `ns.mydomain.com` |
+| `NS` | `ts` | `ns.mydomain.com` |
+| `NS` | `s` | `ns.mydomain.com` |
+| `NS` | `ss` | `ns.mydomain.com` |
+| `NS` | `v` | `ns.mydomain.com` |
+| `NS` | `vs` | `ns.mydomain.com` |
+| `NS` | `r` | `ns.mydomain.com` |
+| `NS` | `rs` | `ns.mydomain.com` |
+| `A` | `@` (خود دامنه) | IPv4 اختصاصی اپ (برای NaiveProxy) |
 
-در Cloudflare رکورد `A` باید **DNS only** باشد (ابر خاکستری). انتشار رکوردها ممکن است کمی طول بکشد.
+در Cloudflare رکوردهای `A` باید **DNS only** باشند (ابر خاکستری). اگر خود دامنه سایت دارد، `naive_domain` را مثلاً `n.mydomain.com` بگذارید و رکورد `A` را برای آن بسازید. گواهی NaiveProxy خودکار گرفته می‌شود، بعد از اینکه رکورد `A` به اپ اشاره کند.
 
 <a id="کلاینت"></a>
 
 ## اتصال کاربر
 
-هنگام هر بار بالا آمدن، اپ لینک‌های `slipnet://` (یکی DNSTT و یکی NoizDNS) را در لاگ چاپ می‌کند:
+هنگام هر بار بالا آمدن، اپ لینک‌های `slipnet://` همهٔ تونل‌ها را با نامشان در لاگ چاپ می‌کند:
 
 </div>
 
@@ -87,17 +115,21 @@ fly logs -a slipgate-<github-username>
 
 **لینک رمز دارد.** آن را فقط به کاربران خودتان بدهید.
 
+**دربارهٔ `soar-direct`:** این تونل در خود SlipGate رمز ندارد. هر کسی که دامنه و کلید عمومی آن را داشته باشد می‌تواند از آن استفاده کند (فقط پورت‌های 80 و 443). اگر لازمش ندارید، در `disable` بنویسید `soar-direct`.
+
 <a id="متغیرها"></a>
 
 ## متغیرها
 
-همه در **Settings ← Secrets and variables ← Actions** تنظیم می‌شوند:
+در **Settings ← Secrets and variables ← Actions** تنظیم می‌شوند. کادرهای Run workflow بر Variableها مقدم‌اند:
 
 | نام | نوع | پیش‌فرض | توضیح |
 |---|---|---|---|
 | `FLY_API_TOKEN` | Secret | ندارد | الزامی |
-| `SLIPGATE_DOMAIN` | Variable | `example.com` | دامنهٔ شما؛ تونل روی `t.<domain>`. مقدار پیش‌فرض فقط برای تست اولیه است |
-| `SLIPGATE` | Variable | `true` | فعال‌کننده. `false` تونل را خاموش می‌کند، ولی ماشین و IP همچنان هزینه دارند |
+| `SLIPGATE_DOMAIN` | Variable | `example.com` | دامنهٔ شما. مقدار پیش‌فرض فقط برای تست اولیه است |
+| `SLIPGATE_DISABLE` | Variable | خالی | تونل‌های خاموش |
+| `SLIPGATE_NAIVE_DOMAIN` | Variable | همان دامنه | دامنهٔ NaiveProxy |
+| `SLIPGATE` | Variable | `true` | فعال‌کننده. `false` تونل‌ها را خاموش می‌کند، ولی ماشین و IP همچنان هزینه دارند |
 | `SLIPGATE_PASSWORD` | Secret | خودکار | ۸ تا ۶۴ کاراکتر از `A-Z a-z 0-9 . _ @ -` |
 | `SLIPGATE_APP_NAME` | Variable | `slipgate-<username>` | اگر نام تکراری بود |
 | `FLY_REGION` | Variable | `fra` | فقط پیش از اولین دیپلوی انتخاب کنید؛ Volume به همان region بسته است |
@@ -112,7 +144,7 @@ fly logs -a slipgate-<github-username>
 هزینه جدا از اپ BackPack است و از اولین اجرا شروع می‌شود:
 
 - IPv4 اختصاصی، حدود ۲ دلار در ماه
-- یک ماشین `shared-cpu-1x` با ۲۵۶ مگابایت، همیشه روشن
+- یک ماشین `shared-cpu-1x` با ۵۱۲ مگابایت، همیشه روشن
 - یک Volume یک گیگابایتی
 - ترافیک خروجی
 
@@ -124,7 +156,7 @@ fly logs -a slipgate-<github-username>
 
 - **آپدیت:** ‏Sync fork و بعد Run workflow. workflow خودکار با push اجرا نمی‌شود.
 - **کلید و رمز** روی Volume می‌مانند، پس با دیپلوی دوباره لینک کاربرها معتبر است. تغییر دامنه یا رمز لینک تازه می‌خواهد.
-- **نسخهٔ SlipGate** در `Dockerfile` ثابت است (`v1.6.8`) و با checksum بررسی می‌شود. برای ارتقا، نسخه و هر دو sha256 را با هم عوض کنید.
+- **نسخهٔ SlipGate** در `Dockerfile` ثابت است (`v1.6.8`) و با checksum بررسی می‌شود. برای ارتقا، نسخه و هر پنج sha256 را با هم عوض کنید.
 - **حذف کامل:** ‏`fly apps destroy <app>`. با این کار کلید هم پاک می‌شود.
 - **اجرا از کامپیوتر خودتان:**
 
@@ -148,7 +180,9 @@ SLIPGATE_APP_NAME=my-slipgate SLIPGATE_DOMAIN=mydomain.com bash slipgate/deploy.
 | خطای `organization` | متغیر `FLY_ORG` را بگذارید |
 | `Name has already been taken` | متغیر `SLIPGATE_APP_NAME` بگذارید |
 | `FAIL: no answer through a public resolver` | رکوردهای `A` و `NS` را بررسی کنید؛ کمی صبر کنید |
-| `SKIP: domain test` | `SLIPGATE_DOMAIN` تنظیم نشده |
+| `SKIP: domain test` | دامنه داده نشده |
+| `SKIP: naive-...` | رکورد `A` برای دامنهٔ NaiveProxy هنوز به اپ اشاره نمی‌کند |
+| `401 Unauthorized` در مرحلهٔ Deploy | توکن Fly نامعتبر یا منقضی است؛ توکن تازه بسازید و Secret `FLY_API_TOKEN` را عوض کنید |
 | workflow فقط دو کادر `app name` و `region` می‌خواهد | این workflow مربوط به BackPack است، نه SlipGate |
 | کلاینت وصل نمی‌شود | resolver دیگری در SlipNet امتحان کنید و `fly logs` را ببینید |
 
@@ -158,29 +192,31 @@ SLIPGATE_APP_NAME=my-slipgate SLIPGATE_DOMAIN=mydomain.com bash slipgate/deploy.
 
 ## جزئیات فنی
 
-سه پروسه در یک کانتینر اجرا می‌شوند و اگر یکی بایستد، کانتینر دوباره راه می‌افتد:
+همه در یک کانتینر اجرا می‌شوند و اگر یکی بایستد، کانتینر دوباره راه می‌افتد (لاگ می‌گوید کدام):
 
 | پروسه | آدرس |
 |---|---|
-| `slipgate dnsrouter` | `fly-global-services:53` (تنها ورودی عمومی) |
-| `dnstt-server` (DNSTT و NoizDNS، با MTU 1232) | `127.0.0.1:5310` |
-| `slipgate socks` (با نام کاربری و رمز) | `127.0.0.1:1080` |
+| `slipgate dnsrouter` | `fly-global-services:53/udp` (عمومی) |
+| `caddy-naive` | `0.0.0.0:443/tcp` (عمومی) |
+| تونل‌های DNS | `127.0.0.1:5310` تا `5317` |
+| `slipgate socks` (با رمز) | `127.0.0.1:1080` |
+| `sshd` (فقط forwarding، بدون shell) | `127.0.0.2:22` |
 
-فایل‌ها: `Dockerfile`، `entrypoint.sh`، `fly.toml`، `deploy.sh`، `test.sh` و `.github/workflows/slipgate-fly.yml`.
+NaiveProxy اجازهٔ رفتن به آدرس‌های داخلی را نمی‌دهد (جز همین SSH). ولی کاربران SSH و SOCKS می‌توانند از داخل ماشین به هر مقصدی، از جمله شبکهٔ خصوصی سازمان Fly شما، وصل شوند؛ پس رمز را فقط به افراد مطمئن بدهید.
 
-SSH، ‏StunTLS، ‏NaiveProxy، ‏Slipstream، ‏VayDNS و Soar در این اپ فعال نیستند.
+فایل‌ها: `Dockerfile`، `entrypoint.sh`، `fly.toml`، `deploy.sh`، `test.sh`، پوشهٔ `test/` و `.github/workflows/slipgate-fly.yml`.
+
+StunTLS در این اپ فعال نیست.
 
 <a id="تست"></a>
 
 ## چه چیزی تست شده
 
-روی Fly.io واقعی (۲۲ دسامبر ۲۰۲۶)، با کلاینت `dnstt-client` و اتصال مستقیم به IP:
+**هر ۱۰ تونل، ۲۲ دسامبر ۲۰۲۶:** همین image روی سرور GitHub ساخته و اجرا شد. از هر تونل درخواست اینترنت رد شد و (جز `soar-direct`) فایل ۲۰۰ کیلوبایتی دانلود شد. رمز غلط در تونل‌های SOCKS و `naive-socks` رد شد. NaiveProxy با گواهی آزمایشی و کلاینت `curl` تست شد.
 
-- عبور درخواست از تونل
-- رد شدن رمز غلط
-- دانلود ۲۰۰ کیلوبایت در حدود ۲ تا ۴ ثانیه
+**روی Fly.io واقعی:** فقط نسخهٔ قبلی (`dnstt-socks`) تست شده است. نسخهٔ ۱۰ تونلی هنوز روی Fly دیپلوی نشده، چون توکن Fly رد شد.
 
-**هنوز تست نشده:** مسیر دامنه از راه resolver عمومی (با تنظیم `SLIPGATE_DOMAIN` خودکار تست می‌شود)، اپ SlipNet، و اتصال از داخل ایران.
+**هنوز تست نشده:** مسیر دامنه از راه resolver عمومی، گواهی واقعی NaiveProxy، اپ SlipNet، و اتصال از داخل ایران.
 
 ## لایسنس و اعتبار
 

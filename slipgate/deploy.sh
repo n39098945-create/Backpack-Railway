@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Creates (once) and deploys the SlipGate app: one machine, one volume, one dedicated IPv4.
+# DNS tunnels use UDP 53, NaiveProxy uses TCP 443.
 # The dedicated IPv4 is billed monthly. To remove everything: fly apps destroy <app>
 set -euo pipefail
 # CI installs the tool only as `flyctl`; some computers only have `fly`.
@@ -36,6 +37,7 @@ fi
 sed -e "s|^app = .*|app = \"$APP\"|" -e "s|^primary_region = .*|primary_region = \"$REGION\"|" fly.toml > fly.deploy.toml
 trap 'rm -f fly.deploy.toml' EXIT
 fly deploy --config fly.deploy.toml --app "$APP" --remote-only --ha=false \
-    --env "SLIPGATE=${SLIPGATE:-true}" --env "SLIPGATE_DOMAIN=$SLIPGATE_DOMAIN"
+    --env "SLIPGATE=${SLIPGATE:-true}" --env "SLIPGATE_DOMAIN=$SLIPGATE_DOMAIN" \
+    --env "SLIPGATE_DISABLE=${SLIPGATE_DISABLE:-}" --env "SLIPGATE_NAIVE_DOMAIN=${SLIPGATE_NAIVE_DOMAIN:-}"
 echo "Dedicated IPv4: $IP"
 [ -z "${GITHUB_OUTPUT:-}" ] || echo "ip=$IP" >> "$GITHUB_OUTPUT"

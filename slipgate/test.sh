@@ -1,58 +1,171 @@
 #!/usr/bin/env bash
-# Real test from outside Fly.io: DNS tunnel over UDP/53 straight to the app's IPv4, then a web
-# request through it. Needs no domain delegation. Prints no secret (Actions logs can be public).
+# Real test from outside Fly.io: every tunnel, straight to the app's IPv4 (no domain delegation
+# needed), with a web request through it. Prints no secret (Actions logs can be public).
 #   test.sh <ip> <app> <domain>
+# Clients on PATH: dnstt-client, vaydns-client, slipstream-client, soarfwd, sshpass.
 set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
 # CI installs the tool only as `flyctl`; some computers only have `fly`.
 FLY=$(command -v flyctl || command -v fly) || { echo "ERROR: flyctl is not installed" >&2; exit 1; }
 fly() { "$FLY" "$@"; }
 IP=$1 APP=$2 DOMAIN=$3
+NAIVE_DOMAIN=${SLIPGATE_NAIVE_DOMAIN:-$DOMAIN}
+DNS_PORT=${SLIPGATE_TEST_DNS_PORT:-53}
+# What is fetched through the tunnels (overridable for a test without internet access).
+URL=${SLIPGATE_TEST_URL:-https://api.ipify.org}
+BIG_URL=${SLIPGATE_TEST_BIG_URL:-https://speed.cloudflare.com/__down?bytes=200000}
+URL_HOST=${URL#*://}
+URL_HOST=${URL_HOST%%/*}
 fail() { echo "FAIL: $*"; exit 1; }
 read_file() { fly ssh console --app "$APP" -C "cat $1" 2>/dev/null | tr -d '\r' | grep -v '^Connecting' | tail -n 1; }
 
-for i in $(seq 1 10); do
-    PUB=$(read_file /data/server.pub); CREDS=$(read_file /data/creds)
-    [[ $PUB =~ ^[0-9a-f]{64}$ && $CREDS == *:* ]] && break
+for _ in $(seq 1 10); do
+    PUB=$(read_file /data/server.pub); SOAR_PUB=$(read_file /data/soar.pub); CREDS=$(read_file /data/creds)
+    [[ $PUB =~ ^[0-9a-f]{64}$ && $SOAR_PUB == *= && $CREDS == *:* ]] && break
     sleep 6
 done
-[[ $PUB =~ ^[0-9a-f]{64}$ ]] || fail "could not read the public key from the machine"
-[[ $CREDS == *:* ]] || fail "could not read the credentials from the machine"
+[[ $PUB =~ ^[0-9a-f]{64}$ && $SOAR_PUB == *= && $CREDS == *:* ]] || fail "could not read the keys and credentials from the machine"
 echo "::add-mask::${CREDS#*:}"
 echo "::add-mask::$CREDS"
+USER_NAME=${CREDS%%:*}
+PASS=${CREDS#*:}
 
-dnstt-client -udp "$IP:53" -pubkey "$PUB" "t.$DOMAIN" 127.0.0.1:7000 >client.log 2>&1 &
-client=$!
-trap 'kill $client 2>/dev/null' EXIT
-sleep 3
+work=$(mktemp -d)
+pids=()
+stop() {
+    if [ ${#pids[@]} -gt 0 ]; then
+        kill "${pids[@]}" 2>/dev/null; sleep 1; kill -9 "${pids[@]}" 2>/dev/null; wait "${pids[@]}" 2>/dev/null
+    fi
+    pids=()
+}
+trap 'stop; rm -rf "$work"' EXIT
+DISABLE=",$(printf '%s' "${SLIPGATE_DISABLE:-}" | tr '[:upper:] ' '[:lower:],'),"
+enabled() { [[ $DISABLE != *",$1,"* && $DISABLE != *",${1%-*},"* ]]; }
+SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
+          -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 -o ConnectTimeout=60
+          -o ExitOnForwardFailure=yes)
 
-ok=0
-for _ in 1 2 3; do
-    out=$(curl -sS -m 90 -x "socks5h://$CREDS@127.0.0.1:7000" https://api.ipify.org) && { ok=1; break; }
-    sleep 10
+# web <curl options...>: a small request, then a 200000-byte download, through the tunnel.
+web() {
+    local out
+    for _ in 1 2 3; do
+        out=$(curl -sS --noproxy '' -m 90 "$@" "$URL" 2>"$work/curl.log") && break
+        out=""; sleep 5
+    done
+    [ -n "$out" ] || return 1
+    size=$(curl -sS --noproxy '' -m 180 "$@" -o /dev/null -w '%{size_download}' "$BIG_URL" 2>>"$work/curl.log")
+    [ "$size" = 200000 ] || return 1
+    echo "      answer ${out:0:40}, 200000 bytes downloaded"
+}
+
+# client <tag> <resolver>: local port 7000 leads into the tunnel.
+client() {
+    local tag=$1 r=$2 d
+    case $tag in
+        dnstt-socks) d=t ;; dnstt-ssh) d=ts ;; slipstream-socks) d=s ;; slipstream-ssh) d=ss ;;
+        vaydns-socks) d=v ;; vaydns-ssh) d=vs ;; soar-direct) d=r ;; soar-ssh) d=rs ;;
+    esac
+    d=$d.$DOMAIN
+    case $tag in
+        dnstt-*) dnstt-client -udp "$r" -pubkey "$PUB" "$d" 127.0.0.1:7000 >"$work/client.log" 2>&1 & ;;
+        vaydns-*) vaydns-client -udp "$r" -pubkey "$PUB" -domain "$d" -listen 127.0.0.1:7000 >"$work/client.log" 2>&1 & ;;
+        slipstream-*) slipstream-client --resolver "$r" --domain "$d" --tcp-listen-port 7000 >"$work/client.log" 2>&1 & ;;
+        soar-direct) soarfwd -zone "$d" -pubkey "$SOAR_PUB" -resolver "$r" -target "$URL_HOST:443" >"$work/client.log" 2>&1 & ;;
+        soar-ssh) soarfwd -zone "$d" -pubkey "$SOAR_PUB" -resolver "$r" -target 127.0.0.2:22 >"$work/client.log" 2>&1 & ;;
+    esac
+    pids+=($!)
+    sleep 3
+}
+
+# ssh_web <ssh options...>: log in, open a SOCKS port over SSH, use it.
+ssh_web() {
+    SSHPASS=$PASS sshpass -e ssh "${SSH_OPTS[@]}" -N -D 127.0.0.1:1081 "$@" >"$work/ssh.log" 2>&1 &
+    pids+=($!)
+    for _ in $(seq 1 60); do
+        (: </dev/tcp/127.0.0.1/1081) 2>/dev/null && break
+        sleep 1
+    done
+    web -x socks5h://127.0.0.1:1081
+}
+
+# one <tag> <resolver>
+one() {
+    local tag=$1 ip
+    case $tag in
+        dnstt-socks|slipstream-socks|vaydns-socks)
+            client "$tag" "$2"
+            web -x "socks5h://$CREDS@127.0.0.1:7000" || return 1
+            ! curl -sS --noproxy '' -m 30 -o /dev/null -x "socks5h://$USER_NAME:wrong-password@127.0.0.1:7000" "$URL" 2>/dev/null \
+                || { echo "      a wrong password was accepted"; return 1; } ;;
+        soar-direct)
+            client "$tag" "$2"
+            ip=""
+            for _ in 1 2 3; do
+                ip=$(curl -sS --noproxy '' -m 90 --connect-to ${URL_HOST}:443:127.0.0.1:7000 "$URL" 2>"$work/curl.log") && break
+                sleep 5
+            done
+            [ -n "$ip" ] || return 1
+            echo "      exit address $ip" ;;
+        dnstt-ssh|slipstream-ssh|vaydns-ssh|soar-ssh)
+            client "$tag" "$2"
+            ssh_web -p 7000 "$USER_NAME@127.0.0.1" || return 1 ;;
+        naive-socks)
+            web --proxy "https://$CREDS@$NAIVE_DOMAIN:443" --resolve "$NAIVE_DOMAIN:443:$IP" "${NAIVE_CURL[@]}" || return 1
+            ! curl -sS --noproxy '' -m 30 -o /dev/null --proxy "https://$USER_NAME:wrong-password@$NAIVE_DOMAIN:443" \
+                --resolve "$NAIVE_DOMAIN:443:$IP" "${NAIVE_CURL[@]}" "$URL" 2>/dev/null \
+                || { echo "      a wrong password was accepted"; return 1; } ;;
+        naive-ssh)
+            export NAIVE_AUTH=$CREDS
+            ssh_web -o "ProxyCommand=python3 $HERE/test/connect.py $IP $NAIVE_DOMAIN $NAIVE_INSECURE %h %p" "$USER_NAME@127.0.0.2" || return 1 ;;
+    esac
+}
+
+case $NAIVE_DOMAIN in
+    example.com|*.example.com) NAIVE_INSECURE=1 NAIVE_CURL=(--proxy-insecure) ;;  # self-signed test certificate
+    *) NAIVE_INSECURE=0 NAIVE_CURL=() ;;
+esac
+
+failed=()
+run() {  # run <label> <tag> <resolver>
+    if one "$2" "$3"; then
+        echo "PASS: $1"
+    else
+        echo "FAIL: $1"
+        for f in client.log ssh.log curl.log; do [ -s "$work/$f" ] && sed "s/$PASS/***/g; s/^/      $f: /" "$work/$f" | tail -n 6; done
+        failed+=("$1")
+    fi
+    stop
+    rm -f "$work"/*.log
+}
+
+# NaiveProxy needs a certificate, which a real domain only gets once its A record points here.
+naive_ready() {
+    [ "$NAIVE_INSECURE" = 1 ] && return 0
+    grep -qx "$IP" <<<"$(getent ahostsv4 "$NAIVE_DOMAIN" | awk '{print $1}')" || return 1
+    for _ in $(seq 1 18); do
+        curl -sS --noproxy '*' -m 10 -o /dev/null --resolve "$NAIVE_DOMAIN:443:$IP" "https://$NAIVE_DOMAIN/" 2>/dev/null && return 0
+        sleep 5
+    done
+    return 0  # let the tunnel test show the error
+}
+
+DNS="dnstt-socks dnstt-ssh slipstream-socks slipstream-ssh vaydns-socks vaydns-ssh soar-direct soar-ssh"
+for tag in $DNS; do
+    enabled "$tag" && run "$tag" "$tag" "$IP:$DNS_PORT"
 done
-[ $ok = 1 ] || { tail -n 15 client.log; fail "no answer through the tunnel"; }
-echo "PASS: request went through the tunnel; exit address $out"
+for tag in naive-socks naive-ssh; do
+    enabled "$tag" || continue
+    if naive_ready; then run "$tag" "$tag" ""
+    else echo "SKIP: $tag (add the record  A $NAIVE_DOMAIN -> $IP, then run again)"; fi
+done
 
-curl -sS -m 90 -o /dev/null -x "socks5h://${CREDS%%:*}:wrong-password@127.0.0.1:7000" https://api.ipify.org \
-    && fail "a wrong password was accepted"
-echo "PASS: wrong password refused"
-
-curl -sS -m 180 -x "socks5h://$CREDS@127.0.0.1:7000" -o blob \
-    -w 'PASS: downloaded %{size_download} bytes in %{time_total}s\n' \
-    'https://speed.cloudflare.com/__down?bytes=200000' || fail "download through the tunnel"
-
-# The path real users take: a public resolver finds this app through your NS record.
+# The path real users take: a public resolver finds this app through your NS records.
 if [ "$DOMAIN" = example.com ]; then
-    echo "SKIP: domain test (set the variable SLIPGATE_DOMAIN to your own domain)"
-    exit 0
+    echo "SKIP: domain test (give your own domain to check the DNS records)"
+else
+    for tag in $DNS; do
+        enabled "$tag" && run "$tag through public resolver 8.8.8.8" "$tag" 8.8.8.8:53
+    done
 fi
-kill $client 2>/dev/null; wait $client 2>/dev/null
-dnstt-client -udp 8.8.8.8:53 -pubkey "$PUB" "t.$DOMAIN" 127.0.0.1:7000 >client.log 2>&1 &
-client=$!
-sleep 3
-for _ in 1 2 3; do
-    curl -sS -m 120 -o /dev/null -x "socks5h://$CREDS@127.0.0.1:7000" https://api.ipify.org \
-        && { echo "PASS: works through a public resolver (NS delegation is correct)"; exit 0; }
-    sleep 10
-done
-fail "no answer through a public resolver: check the records  A ns.$DOMAIN -> $IP  and  NS t.$DOMAIN -> ns.$DOMAIN"
+[ ${#failed[@]} -eq 0 ] || fail "${#failed[@]} failed: ${failed[*]}"
+echo "All tunnels that were tested passed."
