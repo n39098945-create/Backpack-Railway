@@ -57,7 +57,7 @@ NaiveProxy:   SlipNet ------------> <IPv4>:443/tcp -> Caddy (Fly.io)    -> Inter
 
 ۲. در Fly.io یک **Org token** بسازید.
 
-۳. در فورک، **Settings ← Secrets and variables ← Actions ← Secrets**، ‏`FLY_API_TOKEN` را بسازید. توکن را هیچ‌وقت در فایل‌های مخزن، کادرهای workflow یا چت ننویسید.
+۳. در فورک، **Settings ← Secrets and variables ← Actions ← Secrets**، ‏`FLY_API_TOKEN` را بسازید. توکن را هیچ‌وقت در فایل‌های مخزن، چت ننویسید.
 
 ۴. **Actions ← SlipGate on Fly.io (deploy and test) ← Run workflow**. کادرها:
 
@@ -68,6 +68,7 @@ NaiveProxy:   SlipNet ------------> <IPv4>:443/tcp -> Caddy (Fly.io)    -> Inter
 | `disable` | تونل‌هایی که نمی‌خواهید، مثلاً `soar-direct,naive`. خالی = هر ۱۰ تا |
 | `naive_domain` | فقط اگر NaiveProxy روی دامنهٔ دیگری باشد |
 | `username` | نام کاربری تونل‌ها. خالی = `user1`. رمز در Secret `SLIPGATE_PASSWORD` است |
+| `password` | رمز تونل‌ها. خالی = Secret `SLIPGATE_PASSWORD`، وگرنه خودکار. در لاگ پنهان می‌شود، ولی Secret امن‌تر است |
 | `org` | سازمان Fly. خالی = `personal` |
 | `app_name` | خالی = `slipgate-<username>` |
 | `region` | `fra` |

@@ -23,6 +23,10 @@ on:
         description: "Login name for the tunnels (empty = user1). Password: secret SLIPGATE_PASSWORD"
         type: string
         required: false
+      password:
+        description: "Tunnel password, 8-64 of A-Z a-z 0-9 . _ @ - (empty = secret SLIPGATE_PASSWORD, else generated)"
+        type: string
+        required: false
       org:
         description: "Fly organization (empty = personal)"
         type: string
@@ -56,8 +60,6 @@ jobs:
       SLIPGATE_NAIVE_DOMAIN: ${{ inputs.naive_domain || vars.SLIPGATE_NAIVE_DOMAIN }}
       SLIPGATE_APP_NAME: ${{ inputs.app_name || vars.SLIPGATE_APP_NAME }}
       SLIPGATE_USER: ${{ inputs.username || vars.SLIPGATE_USER }}
-      # A secret, not an input: inputs are visible to everyone who can see the run.
-      SLIPGATE_PASSWORD: ${{ secrets.SLIPGATE_PASSWORD }}
       FLY_REGION: ${{ inputs.region || vars.FLY_REGION }}
       FLY_ORG: ${{ inputs.org || vars.FLY_ORG }}
       # Versions of the test clients.
@@ -65,6 +67,11 @@ jobs:
       SLIPSTREAM_REF: 7de506b222c83ae97a19a618e33fe26899af1bd5
     steps:
       - uses: actions/checkout@v4
+      # A password typed into the form is hidden in the logs before any step can print it.
+      - name: Hide the password
+        run: |
+          value=$(jq -r '.inputs.password // empty' "$GITHUB_EVENT_PATH")
+          [ -z "$value" ] || echo "::add-mask::${value//'%'/%25}"
       - name: Check the token
         run: test -n "$FLY_API_TOKEN" || { echo "Add the repository secret FLY_API_TOKEN, then re-run."; exit 1; }
       - uses: superfly/flyctl-actions/setup-flyctl@master
@@ -77,6 +84,8 @@ jobs:
       - name: Deploy
         id: deploy
         run: bash slipgate/deploy.sh
+        env:
+          SLIPGATE_PASSWORD: ${{ inputs.password || secrets.SLIPGATE_PASSWORD }}
       - uses: actions/setup-go@v5
         if: env.SLIPGATE == 'true'
         with:

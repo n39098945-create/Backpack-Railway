@@ -28,6 +28,10 @@
 #   BACKPACK_WEBUI, BACKPACK_MONITOR
 #                     optional: true or false. The app keeps the value.
 #   REBECCA_NODE_PORT Rebecca only, optional (default 62050). The app keeps the value.
+#   PANEL_PORT        optional: port of the BackPack panel (default 7777). Give it on every deploy.
+#   REBECCA_NODE_PUBLIC
+#                     Rebecca only, optional: true publishes the node port on a dedicated IPv4
+#                     (billed monthly). Give it, and a non-default port, on every deploy.
 #   BP_HELPERS        optional, build time: naive,xray (default), naive, xray or none
 #   FLY_APP_NAME      app name: lowercase letters, digits and dashes, unique on all of Fly.io
 #                     (in GitHub Actions the default is backpack-<repository owner>)
@@ -157,6 +161,22 @@ fi
 
 # --- 4. deploy exactly one machine --------------------------------------------------------------------
 # A copy of fly.toml carries your app name and region, so the file itself stays untouched.
+NODE_PORT=${REBECCA_NODE_PORT:-62050}
+PUBLIC=no
+case "$(printf '%s' "${REBECCA_NODE_PUBLIC:-}" | tr '[:upper:]' '[:lower:]')" in
+    true|1|yes|on) PUBLIC=yes ;;
+esac
+valid_port() { [[ $1 =~ ^[0-9]{1,5}$ ]] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ]; }
+if [ -n "${PANEL_PORT:-}" ]; then
+    valid_port "$PANEL_PORT" || die "PANEL_PORT must be a number from 1 to 65535."
+fi
+if [ "$PUBLIC" = yes ]; then
+    [ "$panel" != sanaei ] || die "REBECCA_NODE_PUBLIC=true is only for XRAY_PANEL=rebecca."
+    valid_port "$NODE_PORT" || die "REBECCA_NODE_PORT must be a number from 1 to 65535."
+    case "$NODE_PORT" in
+        80|443|62051|"${PANEL_PORT:-7777}") die "REBECCA_NODE_PORT $NODE_PORT is already used." ;;
+    esac
+fi
 CFG=fly.deploy.toml
 trap 'rm -f "$CFG"' EXIT
 sed -e "s|^app = .*|app = \"$APP\"|" -e "s|^primary_region = .*|primary_region = \"$REGION\"|" \
@@ -167,6 +187,32 @@ fi
 grep -q "^[[:space:]]*memory = \"${VM_MEMORY}mb\"\$" "$CFG" || die "fly.toml must keep the 'memory = ...' line of its [[vm]] section."
 
 args=(deploy --config "$CFG" --app "$APP" --remote-only --ha=false)
+# --env and the edited config only last for one deploy, so both always match each other.
+if [ -n "${PANEL_PORT:-}" ]; then
+    sed -i.bak "s|^\([[:space:]]*internal_port = \)7777$|\1$PANEL_PORT|" "$CFG" && rm -f "$CFG.bak"
+    args+=(--env "PANEL_PORT=$PANEL_PORT")
+fi
+if [ "$PUBLIC" = yes ]; then
+    cat >>"$CFG" <<TOML
+
+[[services]]
+  protocol = "tcp"
+  internal_port = $NODE_PORT
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+  [[services.ports]]
+    port = $NODE_PORT
+TOML
+    args+=(--env REBECCA_NODE_PUBLIC=true)
+    ips=$("$FLY" ips list --app "$APP" --json)
+    if ! python3 -c 'import json,sys
+sys.exit(0 if any(str({k.lower(): v for k, v in i.items()}.get("type", "")).lower() == "v4" for i in json.loads(sys.argv[1]) or []) else 1)' "$ips"; then
+        say "Allocating a dedicated IPv4 (billed monthly) for the node port ..."
+        "$FLY" ips allocate-v4 --app "$APP" --yes
+    fi
+fi
 if [ -n "${BACKPACK_VERSION:-}" ]; then args+=(--build-arg "BACKPACK_VERSION=$BACKPACK_VERSION"); fi
 if [ -n "${BP_HELPERS:-}" ]; then
     helpers=$BP_HELPERS
@@ -228,5 +274,8 @@ else
     say "  BackPack panel : https://$APP.fly.dev/<PANEL_PATH>/"
     say "  $XNAME  : not public. Run  fly proxy 2053:2053 -a $APP  and open http://localhost:2053/"
     say "                   $XLOGIN"
+fi
+if [ "$PUBLIC" = yes ]; then
+    say "  Node port      : public, $NODE_PORT on the app's dedicated IPv4 (fly ips list -a $APP)"
 fi
 say "  Logs           : fly logs -a $APP"
