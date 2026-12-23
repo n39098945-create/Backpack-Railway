@@ -122,15 +122,14 @@ You can get the link again later from `sudo backpack` → `Manage` → `Setup Li
 
 ### 4. Set the variables
 
-Open the service → **Variables** tab → **Raw Editor**, and paste these three lines (with your own values):
+Open the service → **Variables** tab → **Raw Editor**, and paste these two lines (with your own values):
 
 ```env
 TUNNEL_LINK=backpack://PASTE-THE-FULL-LINK-HERE
-PANEL_PATH=k7Hq2mVx9TnPaw
 PANEL_PASSWORD=choose-a-strong-password
 ```
 
-`TUNNEL_LINK` is the full link from step 2. `PANEL_PATH` is the secret path of the BackPack panel (8–64 letters, digits, `_` or `-`) and `PANEL_PASSWORD` is its password (at least 8 characters). Click **Deploy** and the service restarts with the new values.
+`TUNNEL_LINK` is the full link from step 2. `PANEL_PASSWORD` is the BackPack panel password (at least 8 characters). Click **Deploy** and the service restarts with the new values.
 
 ### 5. Create a domain and check that it works
 
@@ -152,7 +151,7 @@ If the last line is this instead, it is not an error: the tunnel was built and k
 
 Now:
 
-- **BackPack panel:** open `https://<your-railway-domain>/<PANEL_PATH>/` and sign in with `PANEL_PASSWORD`. (The address without the path deliberately returns `404`.)
+- **BackPack panel:** open `https://<your-railway-domain>/<path>/` and sign in with `PANEL_PASSWORD`. The secret `<path>` is generated for you: look in the log for `[panel] web panel on port ... under /<path>/`. (The address without the path deliberately returns `404`.)
 - **3x-ui:** temporarily set the domain's Target Port to `2053` and open `https://<your-railway-domain>/`. The first time, both username and password are `admin`; **change them immediately.** Create an **inbound whose port is exactly the one you put in the Iran server's Forwarded Ports** (`2002` in the example). The tunnel delivers traffic to `127.0.0.1:2002` inside the container, and if nothing listens there the log says `nothing is listening on 127.0.0.1:2002 on THIS server`.
 - **Clients:** in the user's client config, use the **Iran server's IP** and the **public port** (e.g. `443`), not the Railway address.
 
@@ -162,7 +161,7 @@ Now:
 
 When this repository changes, open your fork on GitHub and click **Sync fork → Update branch**. By default Railway builds and deploys again on every new commit.
 
-Each build also fetches the latest official BackPack release (the versions of the Rebecca node and its Xray are pinned in the `Dockerfile` and change only when this project changes them). To stay on one version, add `BACKPACK_VERSION=v1.8.5` to Variables (the version this project was tested with). If Railway does not pass that variable to the build, change the default of `ARG BACKPACK_VERSION` in your fork's `Dockerfile` instead.
+Each build also fetches the latest official BackPack release (the versions of the Rebecca node and its Xray are pinned in the `Dockerfile` and change only when this project changes them).
 
 On Fly.io, after **Sync fork** run the *Deploy to Fly.io* workflow again (or set `FLY_AUTODEPLOY`); see [Fly.io](#flyio).
 
@@ -170,21 +169,16 @@ On Fly.io, after **Sync fork** run the *Deploy to Fly.io* workflow again (or set
 
 ## Variables
 
-Set them in **Railway → Variables**. On Fly.io, `TUNNEL_*`, `TEST_LINK`, `PANEL_PATH` / `PANEL_PASSWORD`, `XRAY_PANEL`, `REBECCA_NODE_BUNDLE`, `REBECCA_NODE_TO_MASTER` and `REBECCA_CONTROL_BOOTSTRAP` are Fly secrets (the GitHub Action and `fly-deploy.sh` set them for you), `BACKPACK_VERSION` is a build argument, and `PANEL_PORT` must match `internal_port` in `fly.toml`.
+Set them in **Railway → Variables**. On Fly.io, `TUNNEL_LINK`, `TEST_LINK`, `PANEL_PASSWORD`, `XRAY_PANEL`, `REBECCA_NODE_BUNDLE`, `REBECCA_NODE_TO_MASTER` and `REBECCA_CONTROL_BOOTSTRAP` are Fly secrets (the GitHub Action and `fly-deploy.sh` set them for you), and `PANEL_PORT` must match `internal_port` in `fly.toml`.
 
 | Variable | Required? | Default | Description |
 |---|---|---|---|
 | `TUNNEL_LINK` | To build the tunnel | empty | The full Setup Link `backpack://…` (the whole `sudo backpack link apply 'backpack://…'` line printed with it works too). If empty, no tunnel is created. **It contains the tunnel's token; keep it secret.** |
 | `TEST_LINK` | No | empty | A Connection Test link `backpack://t.…` (or the whole `sudo backpack link apply 'backpack://t.…'` line). Runs BackPack's Connection Test when the container starts and prints the verdict in the log. See [Testing the connection](#testing-the-connection). Remove it when you are done |
-| `TUNNEL_NAME` | No | name suggested by the link | Overrides the tunnel name |
-| `TUNNEL_HOST` | No | empty | Iran server address; only needed if the link does not carry it |
-| `PANEL_PATH` | Recommended | random | Secret path of the BackPack panel, 8–64 characters from `A-Z a-z 0-9 _ -` |
 | `PANEL_PASSWORD` | Recommended | random | BackPack panel password, 8–128 characters |
 | `PANEL_PORT` | No | `7777` | Port of the BackPack panel. The Railway domain's Target Port (or `internal_port` in `fly.toml`) must match |
 | `BACKPACK_WEBUI` | No | `true` | `false` does not start the BackPack web panel (about 25 MB of RAM; nothing listens on `PANEL_PORT`, so point the domain at `2053`). See [Costs](#costs) |
 | `BACKPACK_MONITOR` | No | `true` | `false` does not start BackPack's watchdog, alerts and Telegram bot (about 25 MB of RAM). supervisord still restarts a tunnel whose process exits. See [Costs](#costs) |
-| `BACKPACK_VERSION` | No | `latest` | BackPack version used at build time, e.g. `v1.8.5` |
-| `BP_HELPERS` | No | `naive,xray` | BackPack's protocol helpers, installed while the image is **built**: `naive,xray` (NaiveProxy + sing-box + Xray), `naive` (NaiveProxy + sing-box), `xray`, or empty for none. The Connection Test needs them for **Naive / HTTP2**, **XHTTP / TLS** and **REALITY / Vision**; without them those rows are *Skipped*. The build fails if one cannot be installed. See [Protocol helpers](#protocol-helpers-bp_helpers) |
 | `XRAY_PANEL` | No | `sanaei` | What runs next to the tunnel: `sanaei` (the 3x-ui panel; `3x-ui` works too) or `rebecca` (only the Rebecca node; `rebecca-node` works too). Any other value stops the container with an error in the log |
 | `REBECCA_NODE_BUNDLE` | In node mode | empty | The **Node install bundle** your Rebecca panel gives for this node, whole: certificate and private key. See [Setting up the Rebecca node](#setting-up-the-rebecca-node). **Keep it secret.** |
 | `REBECCA_NODE_PORT` | No | `62050` | Node mode only. The port the node listens on: the one the panel connects to, the one a Railway TCP Proxy must point at, the one the tunnel forwards to. A number from `1` to `65535`; not `62051` (Xray's API, used by the node itself) and not `PANEL_PORT` |
@@ -193,17 +187,16 @@ Set them in **Railway → Variables**. On Fly.io, `TUNNEL_*`, `TEST_LINK`, `PANE
 | `REBECCA_CONTROL_BOOTSTRAP` | No | empty | Node mode only. The whole bootstrap file downloaded from your panel: how the node reaches the panel by itself. It may hold a proxy password; keep it secret |
 
 - An invalid `PANEL_*` value is ignored and the reason is printed in the log.
-- If you leave `PANEL_PATH` or `PANEL_PASSWORD` unset, a **new value is generated on every deploy or restart** and printed once in the log (on Fly.io: `fly logs`), between two `=====` lines.
+- The panel path is generated once and saved on the volume, so the address stays the same (without a volume it changes on every start). It is shown in the log at every start. If you leave `PANEL_PASSWORD` unset, a **new password is generated on every deploy or restart** and printed in the log (on Fly.io: `fly logs`), between two `=====` lines.
 - Every deploy (and every restart) starts with a fresh container filesystem and rebuilds the tunnel from `TUNNEL_LINK`. If you change something on the Iran server (ports, transport), get a new link from `Manage → Setup Link`, put it in `TUNNEL_LINK` and deploy again (on Fly.io: `fly secrets set TUNNEL_LINK='backpack://...' -a <app>`, which redeploys the machine so the new value takes effect).
 
-### Protocol helpers (`BP_HELPERS`)
+### Protocol helpers
 
 For its HTTPS-based transports BackPack's Connection Test needs three helper programs: NaiveProxy and sing-box for **Naive / HTTP2**, and Xray for **XHTTP / TLS** and **REALITY / Vision**. Without them those rows are *Skipped*. This image installs them while it is built, so they are there at every start.
 
-- **`BP_HELPERS=naive,xray`** (the default) installs all three. `naive` installs NaiveProxy and sing-box, `xray` only Xray, an empty value none. Any other value stops the build with a message. It is read at **build** time: change it in Railway → Variables and the service is rebuilt (on Fly.io the default is used, because `fly-deploy.sh` does not pass it; locally use `--build-arg BP_HELPERS=...`).
 - They are the releases BackPack itself pins, checked against their SHA256 and placed in `/usr/local/lib/backpack/helpers/<tool>/<version>-<arch>/`, the only place BackPack looks. BackPack's own `install.sh` is not run here (it refuses NaiveProxy on Alpine); `helpers.sh` does the same step. NaiveProxy and sing-box are built for glibc, so the image also carries a small glibc runtime (about 3.6 MB).
 - The **build fails** if a download fails, a checksum differs, or a helper is missing or does not run, so an image without its helpers is never deployed.
-- **To check a deployment:** the end of the build log and the start of the deploy log show `[helpers] OK naive …`, `OK sing-box …` and `OK xray …`. A `[helpers] WARNING … probably pins another version` means a newer BackPack expects other helper versions: set `BACKPACK_VERSION` to `v2.0.0` (the release `helpers.sh` was written for) or update the pins at the top of `helpers.sh`.
+- **To check a deployment:** the end of the build log and the start of the deploy log show `[helpers] OK naive …`, `OK sing-box …` and `OK xray …`. A `[helpers] WARNING … probably pins another version` means a newer BackPack expects other helper versions: update the pins at the top of `helpers.sh`.
 
 ---
 
@@ -264,7 +257,6 @@ After saving, the panel shows the **Node install bundle**. **Copy all of it** (o
 ```env
 XRAY_PANEL=rebecca
 TUNNEL_LINK=backpack://PASTE-THE-FULL-LINK-HERE
-PANEL_PATH=k7Hq2mVx9TnPaw
 PANEL_PASSWORD=choose-a-strong-password
 ```
 
@@ -376,7 +368,7 @@ The panel does not let you change its listener's address, port or trust while a 
 - The test runs again at every start of the container. If `TEST_LINK` is still set after the test on the Iran server has ended, the log only says that the test did not complete.
 - For a clean measurement, test before the real tunnel exists (leave `TUNNEL_LINK` empty): a tunnel that is already running shares the same connection and can disturb the numbers.
 - The test link carries the test's secret: keep it in Variables or secrets like `TUNNEL_LINK`, and not in your fork.
-- The rows **Naive / HTTP2**, **XHTTP / TLS** and **REALITY / Vision** need the helpers that `BP_HELPERS` installs (on by default, see [Protocol helpers](#protocol-helpers-bp_helpers)). If they are still *Skipped*, look for the `[helpers]` lines in the log.
+- The rows **Naive / HTTP2**, **XHTTP / TLS** and **REALITY / Vision** need the [protocol helpers](#protocol-helpers) built into the image. If they are still *Skipped*, look for the `[helpers]` lines in the log.
 
 ### What each row needs
 
@@ -385,7 +377,7 @@ The image brings everything a container can bring. A few rows also need somethin
 | Row | Needs | From where |
 |---|---|---|
 | TCP, TCP MUX, Stealth, WS, WSS, WS MUX, WSS MUX, KCP FEC, QUIC, UDP | nothing special | any container |
-| Naive / HTTP2, XHTTP / TLS | the helpers (sing-box + NaiveProxy, Xray) | this image: `BP_HELPERS` (default `naive,xray`) |
+| Naive / HTTP2, XHTTP / TLS | the helpers (sing-box + NaiveProxy, Xray) | built into this image |
 | REALITY / Vision | Xray, and a cover site that works | Xray: this image. The cover is chosen by the **Iran server**: it tries `www.microsoft.com`, `www.bing.com` and `www.apple.com` and skips the row, saying why, if none works from there. Nothing here changes that |
 | PCK, Direct PCK, Spoof | raw sockets (`CAP_NET_RAW`) | Docker grants it by default |
 | Direct xDi, xDi + FEC, SNI | `NET_ADMIN` and `/dev/net/tun`, plus `ip` and `tc` | `ip` and `tc` (iproute2): this image. The capability and the device: only the host (Docker: `--cap-add NET_ADMIN --device /dev/net/tun`) |
@@ -486,20 +478,19 @@ Fly stops a machine that receives no incoming web traffic, and a first deploy cr
    | `FLY_API_TOKEN` | the token from step 2 |
    | `TUNNEL_LINK` | your BackPack Setup Link |
    | `TEST_LINK` | optional: a Connection Test link, see [Testing the connection](#testing-the-connection) |
-   | `PANEL_PATH` | a secret path for the BackPack panel |
    | `PANEL_PASSWORD` | a strong password |
    | `REBECCA_NODE_BUNDLE` | Rebecca node only: the whole [node install bundle](#setting-up-the-rebecca-node) |
 
 4. Open **Actions → Deploy to Fly.io → Run workflow**. It creates the app (`backpack-<your GitHub name>`) and the volume, sets the secrets, deploys one machine and checks that it stays one. The end of the log shows your addresses.
 
-   The form has a box for each non-secret setting (memory, organization, `XRAY_PANEL`, tunnel name and host, BackPack version, `BP_HELPERS`, `BACKPACK_WEBUI`, `BACKPACK_MONITOR`, `REBECCA_NODE_PORT`, `REBECCA_NODE_TO_MASTER`). Empty or `default` means the variable of the same name, else the default. `BACKPACK_WEBUI`, `BACKPACK_MONITOR` and `REBECCA_NODE_PORT` stay set on the app. There are boxes for `TUNNEL_LINK`, `TEST_LINK`, `PANEL_PATH`, `PANEL_PASSWORD`, `REBECCA_NODE_BUNDLE`, `REBECCA_CONTROL_BOOTSTRAP`, `PANEL_PORT` and `REBECCA_NODE_PUBLIC` too. Secret values are masked in the log, but repository Secrets are safer. Give `PANEL_PORT` and `REBECCA_NODE_PUBLIC` on every deploy (or set them as variables). `REBECCA_NODE_PUBLIC=true` allocates a paid dedicated IPv4.
+   The form has a box for each non-secret setting (memory, organization, `XRAY_PANEL`, `BACKPACK_WEBUI`, `BACKPACK_MONITOR`, `REBECCA_NODE_PORT`, `REBECCA_NODE_TO_MASTER`). Empty or `default` means the variable of the same name, else the default. `BACKPACK_WEBUI`, `BACKPACK_MONITOR` and `REBECCA_NODE_PORT` stay set on the app. There are boxes for `TUNNEL_LINK`, `TEST_LINK`, `PANEL_PASSWORD`, `REBECCA_NODE_BUNDLE`, `REBECCA_CONTROL_BOOTSTRAP`, `PANEL_PORT` and `REBECCA_NODE_PUBLIC` too. Secret values are masked in the log, but repository Secrets are safer. Give `PANEL_PORT` and `REBECCA_NODE_PUBLIC` on every deploy (or set them as variables). `REBECCA_NODE_PUBLIC=true` allocates a paid dedicated IPv4. [SlipGate](slipgate/README.md) runs from the same form too (the `slipgate` box).
 
-Optional **variables** (the *Variables* tab of the same page): `FLY_APP_NAME` (the app name; it must be unique on Fly.io), `FLY_REGION` (default `fra`; if the app already exists, the region of its machine is used, and a different value stops the script with an explanation, because a volume only works in its machine's region), `FLY_ORG` (default `personal`), `FLY_VM_MEMORY` (`512` by default; `256` is meant for a Rebecca node only, see [Costs](#costs)), `TUNNEL_NAME`, `TUNNEL_HOST`, `BACKPACK_VERSION`, `XRAY_PANEL` (`sanaei` or `rebecca`), and `FLY_AUTODEPLOY` = `true` to redeploy on every push. After **Sync fork**, run the workflow again (or use `FLY_AUTODEPLOY`).
+Optional **variables** (the *Variables* tab of the same page): `FLY_APP_NAME` (the app name; it must be unique on Fly.io), `FLY_REGION` (default `fra`; if the app already exists, the region of its machine is used, and a different value stops the script with an explanation, because a volume only works in its machine's region), `FLY_ORG` (default `personal`), `FLY_VM_MEMORY` (`512` by default; `256` is meant for a Rebecca node only, see [Costs](#costs)), `XRAY_PANEL` (`sanaei` or `rebecca`), and `FLY_AUTODEPLOY` = `true` to redeploy on every push. After **Sync fork**, run the workflow again (or use `FLY_AUTODEPLOY`).
 
 #### From your computer
 
 ```bash
-export TUNNEL_LINK='backpack://...' PANEL_PATH='k7Hq2mVx9TnPaw' PANEL_PASSWORD='choose-a-strong-password'
+export TUNNEL_LINK='backpack://...' PANEL_PASSWORD='choose-a-strong-password'
 export FLY_APP_NAME=my-unique-app-name      # lowercase letters, digits, dashes
 # for a Rebecca node:  export XRAY_PANEL=rebecca REBECCA_NODE_BUNDLE="$(cat node_install_bundle.pem)"
 fly auth login
@@ -510,7 +501,7 @@ Running it again just redeploys.
 
 #### Afterwards
 
-- The public address `https://<app>.fly.dev/<PANEL_PATH>/` shows the BackPack panel.
+- The public address `https://<app>.fly.dev/<path>/` shows the BackPack panel.
 - The 3x-ui panel is not public. Run `fly proxy 2053:2053 -a <app>` and open `http://localhost:2053/`. To expose it instead, change `internal_port` to `2053` in `fly.toml`, change the first-login `admin` / `admin` at once, and open the BackPack panel with `fly proxy 7777:7777 -a <app>`.
 - In node mode nothing listens on `2053`: if you set `internal_port` to `2053` earlier, set it to `7777` to see the BackPack panel (or use `fly proxy 7777:7777 -a <app>`).
 - Fly's own **Launch from GitHub** page writes a separate `fly.toml` into a new branch (`flyio-new-files`) that can change the region and the `internal_port`. Do not merge that branch; use the workflow or `fly-deploy.sh`.
@@ -525,7 +516,7 @@ Put your own unique app name on the `app` line of `fly.toml`, then:
 ```bash
 fly apps create <your-app-name>                     # the same name as the `app` line in fly.toml
 fly volumes create xui_data --size 1 --region fra    # the region in fly.toml
-fly secrets set TUNNEL_LINK='backpack://...' PANEL_PATH='k7Hq2mVx9TnPaw' PANEL_PASSWORD='choose-a-strong-password'
+fly secrets set TUNNEL_LINK='backpack://...' PANEL_PASSWORD='choose-a-strong-password'
 fly deploy --ha=false
 fly machine list                                     # must show exactly ONE machine
 ```
@@ -550,7 +541,7 @@ fly machine list                                     # must show exactly ONE mac
 - **3x-ui: change the password right away** (first boot is `admin` / `admin`). The Railway domain is public and gets scanned (on Fly.io only if you published the panel). You can also change the panel's Web Base Path in 3x-ui's settings.
 - **Keep `REBECCA_NODE_BUNDLE` secret too** (only in Variables or secrets). It holds the node's private key. If it leaks, generate a new certificate for the node in the panel.
 - **Keep `TUNNEL_LINK` (and `TEST_LINK`) only in Railway Variables or in Fly / GitHub secrets** — not in your fork, a chat, an issue or a log. Anyone who has it can connect to your Iran server in your place. If it leaks, change the token on the Iran server and get a new link.
-- The BackPack panel **lives under a secret path and everything outside it returns `404`.** Pick `PANEL_PATH` as randomly and as long as a password. Under **Settings → Security** you can also turn on two-factor sign-in.
+- The BackPack panel **lives under a secret path and everything outside it returns `404`.** The path is generated randomly; set a strong `PANEL_PASSWORD`. Under **Settings → Security** you can also turn on two-factor sign-in.
 - After 5 wrong passwords, sign-in is blocked for 10 minutes. Behind a platform proxy (Railway, Fly.io) all visitors can appear to come from one IP address, so a few failed attempts can lock everyone out for a while.
 - Do **not** turn on the **HTTPS** option in the BackPack panel's settings; the panel serves plain HTTP and Railway or Fly.io provides the TLS.
 
@@ -560,12 +551,12 @@ fly machine list                                     # must show exactly ONE mac
 
 | Symptom | Cause and fix |
 |---|---|
-| The Railway address returns `404` without a path | Normal for the BackPack panel. Open `https://<domain>/<PANEL_PATH>/` |
+| The Railway address returns `404` without a path | Normal for the BackPack panel. Open `https://<domain>/<path>/` (the log shows the path) |
 | `502` or "Application failed to respond" | Set the domain's Target Port to `7777` (BackPack panel) or `2053` (3x-ui; nothing is there in node mode); keep the BackPack panel's HTTPS off; check the logs |
 | The 3x-ui login page shows instead of the BackPack panel | Target Port is `2053`; set it to `7777` |
-| I don't know the panel path or password | Set `PANEL_PATH` and `PANEL_PASSWORD` in Variables (Railway) or with `fly secrets set` (Fly.io) and deploy again. If they are not set, the generated ones are printed once in the log |
+| I don't know the panel path or password | The path is in the log at every start (`[panel] web panel on port ... under /<path>/`). Set `PANEL_PASSWORD` in Variables (Railway) or with `fly secrets set` (Fly.io) and deploy again |
 | "too many failed attempts" | Sign-in lockout; wait 10 minutes |
-| `PANEL_PATH ignored` or `PANEL_PASSWORD ignored` | The value is invalid; fix its length and characters as in [Variables](#variables) |
+| `PANEL_PASSWORD ignored` | The value is invalid; fix its length and characters as in [Variables](#variables) |
 | `TUNNEL_LINK is not set` | The variable is empty |
 | `TUNNEL_LINK holds a Connection Test link` | `backpack://t.…` is a test link and builds no tunnel. Put it in `TEST_LINK`, and put the Setup Link from `Manage → Setup Link` in `TUNNEL_LINK` |
 | `TEST_LINK holds a Setup Link` | The other way round: a Setup Link goes in `TUNNEL_LINK`. `TEST_LINK` needs the link of `sudo backpack` → `0) Connection Test` |
@@ -603,8 +594,8 @@ fly machine list                                     # must show exactly ONE mac
 
 | File | Role |
 |---|---|
-| `Dockerfile` | Two stages: a throw-away Debian stage that supplies a small glibc runtime, then the 3x-ui image, which installs `supervisor bash curl gawk xz` and the real `ip`, `tc`, `ss` and `ping` (iproute2, iputils: the Connection Test's GRE, xDi and SNI rows call them), downloads the BackPack binary (verified with `SHA256SUMS`), installs BackPack's helpers (`BP_HELPERS`, through `helpers.sh`; the build fails if one is missing), downloads `rebecca-node` and Xray (pinned, verified with `rebecca.sha256`), and copies the scripts |
-| `helpers.sh` | Installs and checks BackPack's helpers (NaiveProxy, sing-box, Xray) as `BP_HELPERS` asks: the releases BackPack pins, SHA256-checked, into `/usr/local/lib/backpack/helpers/`. `install` and `verify` run during the build (a failure fails the build); `verify` runs again at every start and prints the `[helpers]` lines |
+| `Dockerfile` | Two stages: a throw-away Debian stage that supplies a small glibc runtime, then the 3x-ui image, which installs `supervisor bash curl gawk xz` and the real `ip`, `tc`, `ss` and `ping` (iproute2, iputils: the Connection Test's GRE, xDi and SNI rows call them), downloads the BackPack binary (verified with `SHA256SUMS`), installs BackPack's helpers (through `helpers.sh`; the build fails if one is missing), downloads `rebecca-node` and Xray (pinned, verified with `rebecca.sha256`), and copies the scripts |
+| `helpers.sh` | Installs and checks BackPack's helpers (NaiveProxy, sing-box, Xray): the releases BackPack pins, SHA256-checked, into `/usr/local/lib/backpack/helpers/`. `install` and `verify` run during the build (a failure fails the build); `verify` runs again at every start and prints the `[helpers]` lines |
 | `entrypoint.sh` | Reads `XRAY_PANEL` and prepares that mode (3x-ui: database and port `2053`, set again at every start), reports the helpers (`helpers.sh verify`, never stops the container), runs `panel-config.sh`, then `exec supervisord` |
 | `supervisord.conf` | Programs: `backpack-webui`, `backpack-monitor`, and `tunnel-setup` and `connection-test` (both one-shot); it includes the chosen panel's file |
 | `panel-sanaei.conf` / `panel-rebecca.conf` | The program of each mode: `x-ui`, or `rebecca-node` |
@@ -612,7 +603,7 @@ fly machine list                                     # must show exactly ONE mac
 | `rebecca-node-cli.sh` | Installed as the command `rebecca-node`, which the panel's "Restart service" and "Update service" buttons make the node run (the real one needs Docker or systemd). `restart`, `up`, `down`, `status`, `version` act on supervisord; `update` and the others say that the node is part of the image |
 | `rebecca.sha256` | Checksums of the node and Xray downloads |
 | `panel-config.sh` | Writes `/etc/backpack/webui.json` from `PANEL_*` (atomically, mode `0600`) and generates random values when they are missing |
-| `apply-link.sh` | Runs `backpack link apply` with `TUNNEL_LINK` (and `TUNNEL_NAME`, `TUNNEL_HOST`). Exit code `4` ("created but not connected yet") counts as success |
+| `apply-link.sh` | Runs `backpack link apply` with `TUNNEL_LINK`. Exit code `4` ("created but not connected yet") counts as success |
 | `conn-test.sh` | Runs `backpack link apply` with the Connection Test link from `TEST_LINK` (after checking that it really is one, so a wrong value gets a clear message), first logging what this host grants (raw sockets, `NET_ADMIN`, `/dev/net/tun`), and prefixes the output with `[connection-test]`. Without `TEST_LINK` it only says so |
 | `fake_systemctl.sh` | Stand-in for `systemctl` in a container without systemd |
 | `fake_journalctl.sh` | Stand-in for `journalctl`; reads logs from `/var/log` so the panel's Logs page works |
@@ -654,14 +645,11 @@ git clone https://github.com/<your-username>/Backpack-Railway.git
 cd Backpack-Railway
 
 docker build -t backpack-railway .
-# pin a version: docker build --build-arg BACKPACK_VERSION=v1.8.5 -t backpack-railway .
-# helpers (default naive,xray; empty = none): docker build --build-arg BP_HELPERS=xray -t backpack-railway .
 
 # add  -e XRAY_PANEL=rebecca -e REBECCA_NODE_BUNDLE="$(cat node_install_bundle.pem)"  to run a Rebecca node
 docker run --rm -it \
   -p 2053:2053 -p 7777:7777 \
   -e TUNNEL_LINK='backpack://...' \
-  -e PANEL_PATH='k7Hq2mVx9TnPaw' \
   -e PANEL_PASSWORD='a-strong-password' \
   -v xui-data:/etc/x-ui \
   backpack-railway

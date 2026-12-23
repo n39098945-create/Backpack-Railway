@@ -44,19 +44,14 @@ RUN apk add --no-cache supervisor bash curl gawk xz iproute2 iproute2-tc iproute
 # BackPack: official static release binary, verified against the published SHA256SUMS.
 # It must live at /usr/local/bin/backpack, because the tunnel unit it writes runs
 # "/usr/local/bin/backpack -c /etc/backpack/<name>.toml".
-# Pin a version with: --build-arg BACKPACK_VERSION=v1.8.5  (default: latest)
-ARG BACKPACK_VERSION=latest
+# Always the latest release.
 RUN set -eux; \
     case "$(uname -m)" in \
       x86_64|amd64)  ARCH=amd64 ;; \
       aarch64|arm64) ARCH=arm64 ;; \
       *) echo "unsupported architecture: $(uname -m)"; exit 1 ;; \
     esac; \
-    if [ "$BACKPACK_VERSION" = "latest" ]; then \
-      BASE="https://github.com/AminMGMT/BackPack/releases/latest/download"; \
-    else \
-      BASE="https://github.com/AminMGMT/BackPack/releases/download/${BACKPACK_VERSION}"; \
-    fi; \
+    BASE="https://github.com/AminMGMT/BackPack/releases/latest/download"; \
     ASSET="backpack_linux_${ARCH}.tar.gz"; \
     cd /tmp; \
     curl -fsSL -o "$ASSET" "$BASE/$ASSET"; \
@@ -68,20 +63,11 @@ RUN set -eux; \
 
 # BackPack's protocol helpers: NaiveProxy + sing-box (Native / HTTP2) and Xray (XHTTP, REALITY / Vision).
 # Without them the Connection Test shows those rows as Skipped. BackPack's own installer installs them
-# when it runs with BP_HELPERS=naive,xray; this image never runs that installer (the binary above is put
+# when asked to; this image never runs that installer (the binary above is put
 # in place directly, and the installer refuses NaiveProxy on musl), so helpers.sh does the same step:
 # the same pinned releases, SHA256 checks and directories,
 #     /usr/local/lib/backpack/helpers/<tool>/<version>-<arch>/<tool>
-# which is the only place BackPack looks.
-#   naive,xray (default)  NaiveProxy + sing-box + Xray
-#   naive                 NaiveProxy + sing-box          xray       Xray only
-#   (empty)               no helpers
-# Change it with a build argument, or with the variable BP_HELPERS in Railway -> Variables (Railway hands
-# its variables to the build as build arguments, and a change of value rebuilds this step).
-# The last command fails the BUILD when a helper is missing, empty, of another version or does not run, so a
-# failed download can never end in an image that "succeeds" without its helpers.
-ARG BP_HELPERS=naive,xray
-ENV BP_HELPERS=${BP_HELPERS}
+# which is the only place BackPack looks. A missing or broken helper fails the build.
 COPY --from=glibc /out/ /
 COPY helpers.sh /usr/local/bin/helpers.sh
 RUN set -eux; \

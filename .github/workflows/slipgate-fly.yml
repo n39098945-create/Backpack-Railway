@@ -1,6 +1,19 @@
 name: SlipGate on Fly.io (deploy and test)
 
 on:
+  # "Deploy to Fly.io" calls this workflow too. The password is not passed here (inputs of a called
+  # workflow are printed in the log before it can be hidden): it is read from the form of the caller.
+  workflow_call:
+    inputs:
+      domain: { type: string, required: false }
+      disable: { type: string, required: false }
+      naive_domain: { type: string, required: false }
+      app_name: { type: string, required: false }
+      region: { type: string, required: false }
+      username: { type: string, required: false }
+      org: { type: string, required: false }
+      options: { type: string, required: false }
+      enable: { type: boolean, required: false, default: true }
   workflow_dispatch:
     inputs:
       domain:
@@ -59,6 +72,8 @@ jobs:
       SLIPGATE_DISABLE: ${{ inputs.disable || vars.SLIPGATE_DISABLE }}
       SLIPGATE_NAIVE_DOMAIN: ${{ inputs.naive_domain || vars.SLIPGATE_NAIVE_DOMAIN }}
       SLIPGATE_APP_NAME: ${{ inputs.app_name || vars.SLIPGATE_APP_NAME }}
+      # A password from the form replaces this one (see "Hide the password").
+      SLIPGATE_PASSWORD: ${{ secrets.SLIPGATE_PASSWORD }}
       SLIPGATE_USER: ${{ inputs.username || vars.SLIPGATE_USER }}
       FLY_REGION: ${{ inputs.region || vars.FLY_REGION }}
       FLY_ORG: ${{ inputs.org || vars.FLY_ORG }}
@@ -70,8 +85,27 @@ jobs:
       # A password typed into the form is hidden in the logs before any step can print it.
       - name: Hide the password
         run: |
-          value=$(jq -r '.inputs.password // empty' "$GITHUB_EVENT_PATH")
-          [ -z "$value" ] || echo "::add-mask::${value//'%'/%25}"
+          value=$(jq -r '.inputs.password // .inputs.slipgate_password // empty' "$GITHUB_EVENT_PATH")
+          [ -z "$value" ] && exit 0
+          echo "::add-mask::${value//'%'/%25}"
+          echo "SLIPGATE_PASSWORD=$value" >> "$GITHUB_ENV"
+      # "Deploy to Fly.io" sends the less common settings in one box: user=ali disable=soar,naive ...
+      - name: Read the options box
+        if: inputs.options != ''
+        env:
+          OPTIONS: ${{ inputs.options }}
+        run: |
+          for item in $OPTIONS; do
+              value=${item#*=}
+              [[ $item == *=* && $value =~ ^[A-Za-z0-9.,_-]+$ ]] || { echo "Bad option: $item (write name=value)"; exit 1; }
+              case ${item%%=*} in
+                  user) echo "SLIPGATE_USER=$value" ;;
+                  disable) echo "SLIPGATE_DISABLE=$value" ;;
+                  naive_domain) echo "SLIPGATE_NAIVE_DOMAIN=$value" ;;
+                  app) echo "SLIPGATE_APP_NAME=$value" ;;
+                  *) echo "Unknown option: ${item%%=*} (use user, disable, naive_domain, app)" >&2; exit 1 ;;
+              esac >> "$GITHUB_ENV"
+          done
       - name: Check the token
         run: test -n "$FLY_API_TOKEN" || { echo "Add the repository secret FLY_API_TOKEN, then re-run."; exit 1; }
       - uses: superfly/flyctl-actions/setup-flyctl@master
@@ -84,8 +118,6 @@ jobs:
       - name: Deploy
         id: deploy
         run: bash slipgate/deploy.sh
-        env:
-          SLIPGATE_PASSWORD: ${{ inputs.password || secrets.SLIPGATE_PASSWORD }}
       - uses: actions/setup-go@v5
         if: env.SLIPGATE == 'true'
         with:

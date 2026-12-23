@@ -4,11 +4,13 @@
 # Railway containers start from scratch on every deploy, so without these variables the
 # panel would invent a new secret path and password each time.
 #
-#   PANEL_PATH      secret URL segment the whole panel lives under (A-Z a-z 0-9 _ -, 8-64 chars)
 #   PANEL_PASSWORD  login password (8-128 characters)
 #   PANEL_PORT      port the panel listens on (default 7777) - the Railway domain must target it
 #
-# A value that is not set (or is invalid) keeps what webui.json already holds, and failing
+# The secret URL path the panel lives under is generated once and kept on the volume
+# (/etc/x-ui), so the address stays the same across deploys.
+#
+# A password that is not set (or is invalid) keeps what webui.json already holds, and failing
 # that is generated. Every other field in an existing webui.json (second factor, ...) is kept.
 # Values arrive through the environment, never on a command line, so they stay out of `ps`.
 
@@ -16,6 +18,7 @@ exec python3 - <<'PY'
 import json, os, re, secrets, sys
 
 CFG = "/etc/backpack/webui.json"
+PATH_FILE = "/etc/x-ui/backpack-panel-path"
 # BackPack's own alphabet for path segments: no 0/O and no 1/l/I, so nothing is misread.
 ALPHABET = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -50,17 +53,23 @@ cfg = load()
 generated = {}
 
 # --- path -----------------------------------------------------------------
-path = env("PANEL_PATH")
-if path is not None:
-    path = path.strip().strip("/")
-    if re.fullmatch(r"[A-Za-z0-9_-]{8,64}", path):
-        cfg["base_path"] = path
-    else:
-        say("PANEL_PATH ignored: use 8-64 characters from A-Z a-z 0-9 _ - "
-            "(the path is the only thing hiding the panel from scanners)")
+def kept_path():
+    try:
+        with open(PATH_FILE) as f:
+            value = f.read().strip()
+    except OSError:
+        return None
+    return value if re.fullmatch(r"[A-Za-z0-9_-]{8,64}", value) else None
+
+
 if not str(cfg.get("base_path", "")).strip("/"):
-    cfg["base_path"] = generate(14)
-    generated["path"] = cfg["base_path"]
+    cfg["base_path"] = kept_path() or generate(14)
+try:
+    fd = os.open(PATH_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(cfg["base_path"].strip("/") + "\n")
+except OSError:
+    say("could not keep the panel path on the volume: it changes on the next deploy")
 
 # --- password ---------------------------------------------------------------
 password = env("PANEL_PASSWORD")
@@ -94,12 +103,9 @@ say("web panel on port %s under /%s/ (anything outside that path answers 404)"
     % (cfg["port"], cfg["base_path"]))
 if generated:
     say("=============================================================")
-    if "path" in generated:
-        say(" PATH:     /%s/" % generated["path"])
-    if "password" in generated:
-        say(" PASSWORD: %s" % generated["password"])
-    say(" Generated for this deploy only. Set PANEL_PATH / PANEL_PASSWORD in")
-    say(" Railway Variables to keep them across deploys.")
+    say(" PASSWORD: %s" % generated["password"])
+    say(" Generated for this deploy only. Set PANEL_PASSWORD in")
+    say(" Railway Variables to keep it across deploys.")
     say("=============================================================")
 sys.stdout.flush()
 PY

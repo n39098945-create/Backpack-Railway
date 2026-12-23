@@ -4,8 +4,6 @@
 #
 #   TUNNEL_LINK  (required)  the backpack://... link printed by the Iran server; the whole
 #                            `sudo backpack link apply '...'` line printed with it works too
-#   TUNNEL_NAME  (optional)  replaces the tunnel name suggested by the link
-#   TUNNEL_HOST  (optional)  Iran server address, only if the link does not carry it
 #
 # `backpack link apply` writes the tunnel's unit file and calls `systemctl enable --now`;
 # fake_systemctl.sh turns that into a supervisord program, so the tunnel runs (and is
@@ -25,12 +23,8 @@ case "$(printf '%s' "$TUNNEL_LINK" | tr -d '[:space:]')" in
         exit 1 ;;
 esac
 
-ARGS=()
-[ -n "${TUNNEL_NAME:-}" ] && ARGS+=(--name "$TUNNEL_NAME")
-[ -n "${TUNNEL_HOST:-}" ] && ARGS+=(--host "$TUNNEL_HOST")
-
 echo "[tunnel-setup] Applying the setup link from TUNNEL_LINK..."
-backpack link apply ${ARGS[@]+"${ARGS[@]}"} "$TUNNEL_LINK"
+backpack link apply "$TUNNEL_LINK"
 rc=$?
 
 case "$rc" in

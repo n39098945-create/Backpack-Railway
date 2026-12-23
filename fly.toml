@@ -9,7 +9,7 @@
 #
 #   fly apps create <the same name>
 #   fly volumes create xui_data --size 1 --region fra     # same region as primary_region
-#   fly secrets set TUNNEL_LINK='backpack://...' PANEL_PATH='...' PANEL_PASSWORD='...'
+#   fly secrets set TUNNEL_LINK='backpack://...' PANEL_PASSWORD='...'
 #   # optional, to be a Rebecca node instead:  XRAY_PANEL=rebecca REBECCA_NODE_BUNDLE="$(cat node_install_bundle.pem)"
 #   fly deploy --ha=false
 #   fly machine list                                      # must show exactly ONE machine
@@ -39,7 +39,7 @@ swap_size_mb = 512
 [[restart]]
   policy = "always"
 
-# The public address shows the BackPack web panel, which answers only under /<PANEL_PATH>/.
+# The public address shows the BackPack web panel, which answers only under a secret path (printed in the logs).
 # 3x-ui (port 2053) is deliberately not public; reach it with:  fly proxy 2053:2053
 # (to publish it instead, change internal_port to 2053).
 [http_service]

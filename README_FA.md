@@ -144,19 +144,18 @@ ufw allow 443/tcp      # پورتی که کاربرها به آن وصل می‌
 
 ### ۴. متغیرها را بگذار
 
-سرویس را باز کن ← تب **Variables** ← **Raw Editor** و این سه خط را (با مقدار خودت) بچسبان:
+سرویس را باز کن ← تب **Variables** ← **Raw Editor** و این دو خط را (با مقدار خودت) بچسبان:
 
 </div>
 
 ```env
 TUNNEL_LINK=backpack://PASTE-THE-FULL-LINK-HERE
-PANEL_PATH=k7Hq2mVx9TnPaw
 PANEL_PASSWORD=choose-a-strong-password
 ```
 
 <div dir="rtl">
 
-`TUNNEL_LINK` همان لینک کامل قدم ۲ است. `PANEL_PATH` مسیر محرمانهٔ پنل BackPack است (۸ تا ۶۴ حرف انگلیسی، عدد، `_` یا `-`) و `PANEL_PASSWORD` رمز آن (حداقل ۸ کاراکتر). **Deploy** که بزنی، سرویس با مقدارهای جدید دوباره بالا می‌آید.
+`TUNNEL_LINK` همان لینک کامل قدم ۲ است. `PANEL_PASSWORD` رمز پنل BackPack است (حداقل ۸ کاراکتر). **Deploy** که بزنی، سرویس با مقدارهای جدید دوباره بالا می‌آید.
 
 ### ۵. دامنه بساز و کار را چک کن
 
@@ -186,7 +185,7 @@ PANEL_PASSWORD=choose-a-strong-password
 
 حالا:
 
-- **پنل BackPack:** `https://<دامنه-railway>/<PANEL_PATH>/` را باز کن و با `PANEL_PASSWORD` وارد شو. (آدرس بدون مسیر عمداً `404` می‌دهد.)
+- **پنل BackPack:** `https://<دامنه-railway>/<path>/` را باز کن و با `PANEL_PASSWORD` وارد شو. مسیر محرمانه (`<path>`) خودکار ساخته می‌شود: در لاگ خط `[panel] web panel on port ... under /<path>/` را ببین. (آدرس بدون مسیر عمداً `404` می‌دهد.)
 - **3x-ui:** Target Port دامنه را موقتاً `2053` کن و `https://<دامنه-railway>/` را باز کن. اول‌بار نام کاربری و رمز هر دو `admin` است؛ **همان لحظه عوضشان کن.** یک **inbound** بساز که **پورتش دقیقاً همان پورتی باشد که در Forwarded Ports ایران نوشتی** (در مثال `2002`). تونل ترافیک را به `127.0.0.1:2002` داخل کانتینر می‌رساند، و اگر آنجا چیزی گوش ندهد لاگ می‌نویسد `nothing is listening on 127.0.0.1:2002 on THIS server`.
 - **کلاینت:** در کانفیگ کاربر **آی‌پی سرور ایران** و **پورت بیرونی** (مثلاً `443`) را بگذار، نه آدرس Railway.
 
@@ -196,7 +195,7 @@ PANEL_PASSWORD=choose-a-strong-password
 
 وقتی این مخزن تغییر کرد: در صفحهٔ Fork خودت **Sync fork ← Update branch** را بزن. Railway به‌صورت پیش‌فرض با هر commit جدید دوباره build و دیپلوی می‌کند.
 
-BackPack را هم هر بار که build شود، آخرین ریلیز رسمی می‌گیرد (ورژن نود ربکا و Xray آن در `Dockerfile` ثابت است و فقط وقتی این پروژه عوضش کند تغییر می‌کند). اگر می‌خواهی روی یک ورژن بماند، در Variables بنویس `BACKPACK_VERSION=v1.8.5` (ورژن آزمایش‌شدهٔ این پروژه). اگر Railway این متغیر را به build نرساند، مقدار پیش‌فرض `ARG BACKPACK_VERSION` را در `Dockerfile` Fork خودت عوض کن.
+BackPack را هم هر بار که build شود، آخرین ریلیز رسمی می‌گیرد (ورژن نود ربکا و Xray آن در `Dockerfile` ثابت است و فقط وقتی این پروژه عوضش کند تغییر می‌کند).
 
 روی Fly.io بعد از **Sync fork** باید workflow با نام *Deploy to Fly.io* را دوباره اجرا کنی (یا `FLY_AUTODEPLOY` را بگذاری)؛ ([Fly.io](#flyio)).
 
@@ -204,7 +203,7 @@ BackPack را هم هر بار که build شود، آخرین ریلیز رسم�
 
 ## متغیرها
 
-در **Railway ← Variables** تنظیم می‌شوند. روی Fly.io، `TUNNEL_*`، `TEST_LINK`، `PANEL_PATH` / `PANEL_PASSWORD`، `XRAY_PANEL`، `REBECCA_NODE_BUNDLE`، `REBECCA_NODE_TO_MASTER` و `REBECCA_CONTROL_BOOTSTRAP` به شکل secret در Fly می‌روند (GitHub Action و `fly-deploy.sh` خودشان می‌گذارند)، `BACKPACK_VERSION` آرگومان build است و `PANEL_PORT` باید با `internal_port` در `fly.toml` یکی باشد.
+در **Railway ← Variables** تنظیم می‌شوند. روی Fly.io، `TUNNEL_LINK`، `TEST_LINK`، `PANEL_PASSWORD`، `XRAY_PANEL`، `REBECCA_NODE_BUNDLE`، `REBECCA_NODE_TO_MASTER` و `REBECCA_CONTROL_BOOTSTRAP` به شکل secret در Fly می‌روند (GitHub Action و `fly-deploy.sh` خودشان می‌گذارند)، `PANEL_PORT` باید با `internal_port` در `fly.toml` یکی باشد.
 
 | متغیر | الزامی؟ | پیش‌فرض | توضیح |
 |---|---|---|---|
@@ -216,28 +215,22 @@ BackPack را هم هر بار که build شود، آخرین ریلیز رسم�
 | `REBECCA_NODE_PUBLIC` | نه | `false` | فقط حالت نود. `true`: پنل بدون تونل و مستقیم به پورت نود وصل شود. [اتصال مستقیم](#اتصال-مستقیم-بدون-تونل-railway) |
 | `REBECCA_NODE_TO_MASTER` | نه | `false` | فقط حالت نود، و فقط وقتی پنل اصلاً به نود نمی‌رسد. `true`: گواهی عمومی نود در لاگ چاپ می‌شود. [نود به مستر](#نود-به-مستر-نود-خودش-به-پنل-وصل-می‌شود) |
 | `REBECCA_CONTROL_BOOTSTRAP` | نه | خالی | فقط حالت نود. کل فایل bootstrap که از پنل دانلود می‌کنی: راه رسیدن نود به پنل. ممکن است رمز پروکسی داخلش باشد؛ محرمانه نگهش دار |
-| `TUNNEL_NAME` | نه | نام پیشنهادی لینک | نام تونل را عوض می‌کند |
-| `TUNNEL_HOST` | نه | خالی | آدرس سرور ایران؛ فقط اگر لینک آن را ندارد |
-| `PANEL_PATH` | توصیه می‌شود | تصادفی | مسیر محرمانهٔ پنل BackPack، ۸ تا ۶۴ کاراکتر از `A-Z a-z 0-9 _ -` |
 | `PANEL_PASSWORD` | توصیه می‌شود | تصادفی | رمز پنل BackPack، ۸ تا ۱۲۸ کاراکتر |
 | `PANEL_PORT` | نه | `7777` | پورت پنل BackPack. Target Port دامنهٔ Railway (یا `internal_port` در `fly.toml`) باید همین باشد |
 | `BACKPACK_WEBUI` | نه | `true` | `false` یعنی پنل وب BackPack اجرا نشود (حدود ۲۵ مگابایت رم؛ روی `PANEL_PORT` چیزی گوش نمی‌دهد، پس دامنه را روی `2053` بگذار). [هزینه‌ها](#هزینهها) |
 | `BACKPACK_MONITOR` | نه | `true` | `false` یعنی watchdog، هشدارها و بات تلگرام BackPack اجرا نشود (حدود ۲۵ مگابایت رم). تونلی که پروسه‌اش بمیرد را supervisord همچنان دوباره بالا می‌آورد. [هزینه‌ها](#هزینهها) |
-| `BACKPACK_VERSION` | نه | `latest` | ورژن BackPack برای build، مثلاً `v1.8.5` |
-| `BP_HELPERS` | نه | `naive,xray` | هسته‌های کمکی BackPack که موقع **build** نصب می‌شوند: `naive,xray` (NaiveProxy + sing-box + Xray)، `naive` (NaiveProxy + sing-box)، `xray`، یا خالی برای هیچ‌کدام. «تست اتصال» برای ردیف‌های **Naive / HTTP2**، **XHTTP / TLS** و **REALITY / Vision** به آن‌ها نیاز دارد؛ بدون آن‌ها این ردیف‌ها *Skipped* می‌شوند. اگر یکی نصب نشود build خطا می‌دهد. [BP_HELPERS](#bp_helpers) |
 
 - مقدار نامعتبر `PANEL_*` نادیده گرفته می‌شود و دلیلش در لاگ می‌آید.
-- اگر `PANEL_PATH` یا `PANEL_PASSWORD` را نگذاری، **با هر دیپلوی یا ری‌استارت مقدار تازه‌ای** ساخته می‌شود و فقط یک بار در لاگ (در Fly.io: `fly logs`) بین دو خط `=====` چاپ می‌شود.
+- مسیر پنل یک بار ساخته و روی Volume ذخیره می‌شود، پس آدرس ثابت می‌ماند (بدون Volume با هر شروع عوض می‌شود) و با هر شروع در لاگ نشان داده می‌شود. اگر `PANEL_PASSWORD` را نگذاری، **با هر دیپلوی یا ری‌استارت رمز تازه‌ای** ساخته و در لاگ (در Fly.io: `fly logs`) بین دو خط `=====` چاپ می‌شود.
 - با هر دیپلوی (و هر ری‌استارت) فایل‌سیستم کانتینر از نو ساخته می‌شود و تونل از روی `TUNNEL_LINK` دوباره ساخته می‌شود. اگر روی سرور ایران چیزی را عوض کردی (پورت‌ها، ترنسپورت)، لینک تازه را از `Manage ← Setup Link` بگیر، در `TUNNEL_LINK` بگذار و دوباره دیپلوی کن (روی Fly.io: `fly secrets set TUNNEL_LINK='backpack://...' -a <app>` که برای اعمال مقدار تازه ماشین را دوباره دیپلوی می‌کند).
 
-### `BP_HELPERS`
+### هسته‌های کمکی
 
 «تست اتصال» BackPack برای ترنسپورت‌های مبتنی بر HTTPS به سه برنامهٔ کمکی نیاز دارد: NaiveProxy و sing-box برای **Naive / HTTP2** و Xray برای **XHTTP / TLS** و **REALITY / Vision**. بدون آن‌ها این ردیف‌ها *Skipped* می‌شوند. این ایمیج همه را موقع build نصب می‌کند، پس در هر بار بالا آمدن کانتینر آماده‌اند.
 
-- **`BP_HELPERS=naive,xray`** (پیش‌فرض) هر سه را نصب می‌کند. `naive` یعنی NaiveProxy و sing-box، `xray` فقط Xray، و مقدار خالی یعنی هیچ‌کدام. هر مقدار دیگر build را با پیام خطا متوقف می‌کند. مقدارش موقع **build** خوانده می‌شود: در Railway ← Variables عوضش کنی سرویس دوباره build می‌شود (روی Fly.io مقدار پیش‌فرض استفاده می‌شود چون `fly-deploy.sh` آن را نمی‌فرستد؛ محلی: `--build-arg BP_HELPERS=...`).
 - همان ریلیزهایی هستند که خود BackPack ثابت (pin) کرده؛ با SHA256 بررسی می‌شوند و در `/usr/local/lib/backpack/helpers/<tool>/<version>-<arch>/` می‌روند، تنها جایی که BackPack نگاه می‌کند. `install.sh` خود BackPack اینجا اجرا نمی‌شود (روی Alpine نصب NaiveProxy را رد می‌کند)؛ `helpers.sh` همان کار را می‌کند. NaiveProxy و sing-box برای glibc ساخته شده‌اند، برای همین ایمیج یک glibc کوچک (حدود ۳٫۶ مگابایت) هم دارد.
 - اگر دانلودی خطا بدهد، checksum نخواند، یا یکی از هسته‌ها نباشد یا اجرا نشود، **build خطا می‌دهد**؛ پس ایمیجی بدون هسته‌ها هرگز دیپلوی نمی‌شود.
-- **برای اطمینان از یک دیپلوی:** ته لاگ build و ابتدای لاگ دیپلوی خط‌های `[helpers] OK naive …` و `OK sing-box …` و `OK xray …` را نشان می‌دهند. اگر `[helpers] WARNING … probably pins another version` دیدی، یعنی BackPack تازه‌تر ورژن دیگری از هسته‌ها می‌خواهد: `BACKPACK_VERSION` را `v2.0.0` بگذار (ریلیزی که `helpers.sh` برایش نوشته شده) یا pinهای بالای `helpers.sh` را به‌روز کن.
+- **برای اطمینان از یک دیپلوی:** ته لاگ build و ابتدای لاگ دیپلوی خط‌های `[helpers] OK naive …` و `OK sing-box …` و `OK xray …` را نشان می‌دهند. اگر `[helpers] WARNING … probably pins another version` دیدی، یعنی BackPack تازه‌تر ورژن دیگری از هسته‌ها می‌خواهد: pinهای بالای `helpers.sh` را به‌روز کن.
 
 ---
 
@@ -312,7 +305,6 @@ BackPack را هم هر بار که build شود، آخرین ریلیز رسم�
 ```env
 XRAY_PANEL=rebecca
 TUNNEL_LINK=backpack://PASTE-THE-FULL-LINK-HERE
-PANEL_PATH=k7Hq2mVx9TnPaw
 PANEL_PASSWORD=choose-a-strong-password
 ```
 
@@ -450,7 +442,7 @@ timeout 5 bash -c '</dev/tcp/xxxx.proxy.rlwy.net/11105' && echo open || echo clo
 - تست با هر شروع کانتینر دوباره اجرا می‌شود. اگر بعد از تمام شدن تست در ایران هنوز `TEST_LINK` سر جایش باشد، لاگ فقط می‌گوید تست کامل نشد.
 - برای اندازه‌گیری تمیز، تست را قبل از ساختن تونل اصلی بزن (`TUNNEL_LINK` خالی باشد)؛ تونلی که از قبل کار می‌کند از همان اتصال استفاده می‌کند و می‌تواند اعداد را به هم بزند.
 - لینک تست رازِ همان تست را دارد؛ مثل `TUNNEL_LINK` فقط در Variables یا secretها نگهش دار، نه در Fork.
-- ردیف‌های **Naive / HTTP2**، **XHTTP / TLS** و **REALITY / Vision** به هسته‌هایی نیاز دارند که `BP_HELPERS` نصب می‌کند (به‌طور پیش‌فرض روشن است، [BP_HELPERS](#bp_helpers)). اگر باز هم *Skipped* بودند، در لاگ دنبال خط‌های `[helpers]` بگرد.
+- ردیف‌های **Naive / HTTP2**، **XHTTP / TLS** و **REALITY / Vision** به [هسته‌های کمکی](#هستههای-کمکی) داخل ایمیج نیاز دارند. اگر باز هم *Skipped* بودند، در لاگ دنبال خط‌های `[helpers]` بگرد.
 
 ### هر ردیف چه چیزی لازم دارد
 
@@ -459,7 +451,7 @@ timeout 5 bash -c '</dev/tcp/xxxx.proxy.rlwy.net/11105' && echo open || echo clo
 | ردیف | چه چیزی لازم دارد | از کجا |
 |---|---|---|
 | TCP، TCP MUX، Stealth، WS، WSS، WS MUX، WSS MUX، KCP FEC، QUIC، UDP | چیز خاصی نه | هر کانتینری |
-| Naive / HTTP2، XHTTP / TLS | هسته‌های کمکی (sing-box + NaiveProxy، Xray) | همین ایمیج: `BP_HELPERS` (پیش‌فرض `naive,xray`) |
+| Naive / HTTP2، XHTTP / TLS | هسته‌های کمکی (sing-box + NaiveProxy، Xray) | داخل همین ایمیج |
 | REALITY / Vision | Xray و یک سایت پوششی (cover) که کار کند | Xray: همین ایمیج. cover را **سرور ایران** انتخاب می‌کند: `www.microsoft.com`، `www.bing.com` و `www.apple.com` را امتحان می‌کند و اگر هیچ‌کدام از آنجا کار نکرد، ردیف را با ذکر دلیل Skipped می‌کند. چیزی در این ایمیج این را عوض نمی‌کند |
 | PCK، Direct PCK، Spoof | سوکت خام (`CAP_NET_RAW`) | Docker به‌طور پیش‌فرض می‌دهد |
 | Direct xDi، xDi + FEC، SNI | `NET_ADMIN` و `/dev/net/tun` و همچنین `ip` و `tc` | `ip` و `tc` (iproute2): همین ایمیج. دسترسی و دستگاه `tun`: فقط میزبان (در Docker: `--cap-add NET_ADMIN --device /dev/net/tun`) |
@@ -566,22 +558,21 @@ fly tokens create org -o personal -x 8760h
 | `FLY_API_TOKEN` | توکن قدم ۲ |
 | `TUNNEL_LINK` | Setup Link تونل BackPack |
 | `TEST_LINK` | اختیاری: لینک تست اتصال، [آزمایش اتصال](#آزمایش-اتصال) |
-| `PANEL_PATH` | یک مسیر محرمانه برای پنل BackPack |
 | `PANEL_PASSWORD` | یک رمز قوی |
 | `REBECCA_NODE_BUNDLE` | فقط نود ربکا: [بستهٔ نصب نود](#راهاندازی-نود-ربکا)، کامل |
 
 **۴.** **Actions ← Deploy to Fly.io ← Run workflow** را بزن. app (با نام `backpack-<نام-GitHub-تو>`) و Volume را می‌سازد، secrets را می‌گذارد، یک ماشین دیپلوی می‌کند و چک می‌کند یکی بماند. آخر لاگ آدرس‌ها را نشان می‌دهد.
 
-کادرهای Run workflow: نام app، region، حافظه، سازمان، `XRAY_PANEL`، نام و آدرس تونل، نسخهٔ BackPack، `BP_HELPERS`، `BACKPACK_WEBUI`، `BACKPACK_MONITOR`، و برای نود ربکا `REBECCA_NODE_PORT` و `REBECCA_NODE_TO_MASTER`. کادر خالی یا `default` یعنی مقدار Variable هم‌نام (یا پیش‌فرض). `BACKPACK_WEBUI`، `BACKPACK_MONITOR` و `REBECCA_NODE_PORT` روی app می‌مانند. برای `TUNNEL_LINK`، `TEST_LINK`، `PANEL_PATH`، `PANEL_PASSWORD`، `REBECCA_NODE_BUNDLE`، `REBECCA_CONTROL_BOOTSTRAP`، `PANEL_PORT` و `REBECCA_NODE_PUBLIC` هم کادر هست. مقدارهای محرمانه در لاگ پنهان می‌شوند، ولی Secrets امن‌تر است. `PANEL_PORT` و `REBECCA_NODE_PUBLIC` را در هر دیپلوی بدهید (یا Variable بگذارید). `REBECCA_NODE_PUBLIC=true` یک IPv4 اختصاصی پولی می‌گیرد.
+کادرهای Run workflow: نام app، region، حافظه، سازمان، `XRAY_PANEL`، `BACKPACK_WEBUI`، `BACKPACK_MONITOR`، و برای نود ربکا `REBECCA_NODE_PORT` و `REBECCA_NODE_TO_MASTER`. کادر خالی یا `default` یعنی مقدار Variable هم‌نام (یا پیش‌فرض). `BACKPACK_WEBUI`، `BACKPACK_MONITOR` و `REBECCA_NODE_PORT` روی app می‌مانند. برای `TUNNEL_LINK`، `TEST_LINK`، `PANEL_PASSWORD`، `REBECCA_NODE_BUNDLE`، `REBECCA_CONTROL_BOOTSTRAP`، `PANEL_PORT` و `REBECCA_NODE_PUBLIC` هم کادر هست. مقدارهای محرمانه در لاگ پنهان می‌شوند، ولی Secrets امن‌تر است. `PANEL_PORT` و `REBECCA_NODE_PUBLIC` را در هر دیپلوی بدهید (یا Variable بگذارید). `REBECCA_NODE_PUBLIC=true` یک IPv4 اختصاصی پولی می‌گیرد. [SlipGate](slipgate/README.md) هم از همین فرم اجرا می‌شود (کادر `slipgate`).
 
-**Variables** اختیاری (تب *Variables* همان صفحه): `FLY_APP_NAME` (نام app؛ باید در Fly یکتا باشد)، `FLY_REGION` (پیش‌فرض `fra`؛ اگر app از قبل وجود داشته باشد، region ماشین همان استفاده می‌شود و مقدار متفاوت اسکریپت را با توضیح متوقف می‌کند، چون Volume فقط در region همان ماشین کار می‌کند)، `FLY_ORG` (پیش‌فرض `personal`)، `FLY_VM_MEMORY` (پیش‌فرض `512`؛ `256` فقط برای نود ربکا است، [هزینه‌ها](#هزینهها))، `TUNNEL_NAME`، `TUNNEL_HOST`، `BACKPACK_VERSION`، `XRAY_PANEL` (`sanaei` یا `rebecca`)، و `FLY_AUTODEPLOY` = `true` برای دیپلوی دوباره با هر push. بعد از **Sync fork** هم workflow را دوباره اجرا کن (یا از `FLY_AUTODEPLOY` استفاده کن).
+**Variables** اختیاری (تب *Variables* همان صفحه): `FLY_APP_NAME` (نام app؛ باید در Fly یکتا باشد)، `FLY_REGION` (پیش‌فرض `fra`؛ اگر app از قبل وجود داشته باشد، region ماشین همان استفاده می‌شود و مقدار متفاوت اسکریپت را با توضیح متوقف می‌کند، چون Volume فقط در region همان ماشین کار می‌کند)، `FLY_ORG` (پیش‌فرض `personal`)، `FLY_VM_MEMORY` (پیش‌فرض `512`؛ `256` فقط برای نود ربکا است، [هزینه‌ها](#هزینهها))، `XRAY_PANEL` (`sanaei` یا `rebecca`)، و `FLY_AUTODEPLOY` = `true` برای دیپلوی دوباره با هر push. بعد از **Sync fork** هم workflow را دوباره اجرا کن (یا از `FLY_AUTODEPLOY` استفاده کن).
 
 #### از روی کامپیوتر خودت
 
 </div>
 
 ```bash
-export TUNNEL_LINK='backpack://...' PANEL_PATH='k7Hq2mVx9TnPaw' PANEL_PASSWORD='choose-a-strong-password'
+export TUNNEL_LINK='backpack://...' PANEL_PASSWORD='choose-a-strong-password'
 export FLY_APP_NAME=my-unique-app-name      # حروف کوچک انگلیسی، عدد، خط تیره
 # برای نود ربکا:  export XRAY_PANEL=rebecca REBECCA_NODE_BUNDLE="$(cat node_install_bundle.pem)"
 fly auth login
@@ -594,7 +585,7 @@ bash fly-deploy.sh
 
 #### بعد از دیپلوی
 
-- آدرس عمومی `https://<app>.fly.dev/<PANEL_PATH>/` پنل BackPack را نشان می‌دهد.
+- آدرس عمومی `https://<app>.fly.dev/<path>/` پنل BackPack را نشان می‌دهد.
 - پنل 3x-ui عمومی نیست. `fly proxy 2053:2053 -a <app>` را بزن و `http://localhost:2053/` را باز کن. اگر می‌خواهی عمومی باشد، `internal_port` را در `fly.toml` روی `2053` بگذار؛ رمز اول‌بارِ `admin` / `admin` را همان لحظه عوض کن، و پنل BackPack با `fly proxy 7777:7777 -a <app>` باز می‌شود.
 - در حالت نود ربکا چیزی روی `2053` گوش نمی‌دهد: اگر `internal_port` را قبلاً `2053` گذاشته‌ای، برای دیدن پنل BackPack آن را `7777` کن (یا از `fly proxy 7777:7777 -a <app>` استفاده کن).
 - صفحهٔ **Launch from GitHub** خود Fly یک `fly.toml` جداگانه را در شاخهٔ تازه (`flyio-new-files`) می‌نویسد که ممکن است region و `internal_port` را عوض کند. آن شاخه را مرج نکن؛ از workflow یا `fly-deploy.sh` استفاده کن.
@@ -611,7 +602,7 @@ bash fly-deploy.sh
 ```bash
 fly apps create <نام-برنامه-شما>                    # همان نام خط app در fly.toml
 fly volumes create xui_data --size 1 --region fra    # همان region فایل fly.toml
-fly secrets set TUNNEL_LINK='backpack://...' PANEL_PATH='k7Hq2mVx9TnPaw' PANEL_PASSWORD='choose-a-strong-password'
+fly secrets set TUNNEL_LINK='backpack://...' PANEL_PASSWORD='choose-a-strong-password'
 fly deploy --ha=false
 fly machine list                                     # باید دقیقاً یک ماشین نشان بدهد
 ```
@@ -638,7 +629,7 @@ fly machine list                                     # باید دقیقاً ی�
 - **3x-ui: رمز را همان اول عوض کن** (اولین بار `admin` / `admin`). دامنهٔ Railway عمومی است و اسکن می‌شود (روی Fly.io فقط اگر پنل را عمومی کرده باشی). Web Base Path پنل را هم از تنظیمات 3x-ui می‌توانی عوض کنی.
 - **`REBECCA_NODE_BUNDLE` را هم محرمانه نگه دار** (فقط در Variables یا secretها). کلید خصوصی نود داخل آن است. اگر لو رفت، در پنل برای نود گواهی تازه بساز.
 - **`TUNNEL_LINK` (و `TEST_LINK`) را جایی غیر از Railway Variables یا secretهای Fly / GitHub ننویس** (نه در Fork، نه در چت، Issue یا لاگ). هر کس آن را داشته باشد می‌تواند به‌جای تو به سرور ایران وصل شود. اگر لو رفت، روی سرور ایران توکن را عوض کن و لینک تازه بگیر.
-- پنل BackPack **زیر مسیر محرمانه است و هر چیز بیرون از آن `404` می‌دهد.** `PANEL_PATH` را مثل رمز تصادفی و بلند انتخاب کن. در **Settings ← Security** می‌توانی ورود دومرحله‌ای هم روشن کنی.
+- پنل BackPack **زیر مسیر محرمانه است و هر چیز بیرون از آن `404` می‌دهد.** مسیر تصادفی ساخته می‌شود؛ یک `PANEL_PASSWORD` قوی بگذار. در **Settings ← Security** می‌توانی ورود دومرحله‌ای هم روشن کنی.
 - بعد از ۵ رمز اشتباه، ورود ۱۰ دقیقه بسته می‌شود. پشت پروکسی پلتفرم (Railway، Fly.io) ممکن است همهٔ بازدیدکننده‌ها یک آی‌پی دیده شوند، پس چند تلاش اشتباه ممکن است همه را موقتاً قفل کند.
 - گزینهٔ **HTTPS** داخل تنظیمات پنل BackPack را روشن نکن؛ پنل HTTP ساده سرو می‌کند و TLS را Railway یا Fly.io می‌دهد.
 
@@ -648,12 +639,12 @@ fly machine list                                     # باید دقیقاً ی�
 
 | نشانه | علت و راه حل |
 |---|---|
-| آدرس Railway بدون مسیر `404` می‌دهد | برای پنل BackPack عادی است. `https://<دامنه>/<PANEL_PATH>/` را بزن |
+| آدرس Railway بدون مسیر `404` می‌دهد | برای پنل BackPack عادی است. `https://<دامنه>/<path>/` را بزن (مسیر در لاگ است) |
 | `502` یا «Application failed to respond» | Target Port دامنه را `7777` (پنل BackPack) یا `2053` (3x-ui؛ در حالت نود ربکا چیزی روی آن نیست) کن؛ HTTPS پنل BackPack خاموش بماند؛ لاگ را ببین |
 | به‌جای پنل BackPack صفحهٔ ورود 3x-ui می‌آید | Target Port روی `2053` است؛ `7777` کن |
-| مسیر یا رمز پنل را نمی‌دانم | `PANEL_PATH` و `PANEL_PASSWORD` را در Variables (Railway) یا با `fly secrets set` (Fly.io) بگذار و دوباره دیپلوی کن. اگر نگذاشته باشی، مقدار ساخته‌شده یک بار در لاگ چاپ می‌شود |
+| مسیر یا رمز پنل را نمی‌دانم | مسیر با هر شروع در لاگ است (`[panel] web panel on port ... under /<path>/`). `PANEL_PASSWORD` را در Variables (Railway) یا با `fly secrets set` (Fly.io) بگذار و دوباره دیپلوی کن |
 | «تعداد تلاش زیاد» | قفل ورود؛ ۱۰ دقیقه صبر کن |
-| `PANEL_PATH ignored` یا `PANEL_PASSWORD ignored` | مقدار نامعتبر است؛ طول و کاراکترها را طبق [متغیرها](#متغیرها) درست کن |
+| `PANEL_PASSWORD ignored` | مقدار نامعتبر است؛ طول و کاراکترها را طبق [متغیرها](#متغیرها) درست کن |
 | `TUNNEL_LINK is not set` | متغیر خالی است |
 | `TUNNEL_LINK holds a Connection Test link` | `backpack://t.…` لینک تست است و تونل نمی‌سازد. آن را در `TEST_LINK` بگذار و Setup Link را از `Manage ← Setup Link` بگیر و در `TUNNEL_LINK` بگذار |
 | `TEST_LINK holds a Setup Link` | برعکسش: Setup Link جایش `TUNNEL_LINK` است. `TEST_LINK` لینکِ `sudo backpack` ← `0) Connection Test` می‌خواهد |
@@ -691,8 +682,8 @@ fly machine list                                     # باید دقیقاً ی�
 
 | فایل | کار |
 |---|---|
-| `Dockerfile` | دو مرحله: یک مرحلهٔ موقت Debian که یک glibc کوچک می‌دهد، بعد ایمیج 3x-ui که `supervisor bash curl gawk xz` و `ip`، `tc`، `ss` و `ping` واقعی (iproute2 و iputils؛ ردیف‌های GRE، xDi و SNI در تست اتصال صدایشان می‌کنند) را نصب می‌کند، باینری BackPack (تأیید با `SHA256SUMS`) را دانلود می‌کند، هسته‌های کمکی BackPack را نصب می‌کند (`BP_HELPERS` از طریق `helpers.sh`؛ اگر یکی نباشد build خطا می‌دهد)، `rebecca-node` و Xray (ورژن ثابت، تأیید با `rebecca.sha256`) را دانلود می‌کند و اسکریپت‌ها را کپی می‌کند |
-| `helpers.sh` | هسته‌های کمکی BackPack (NaiveProxy، sing-box، Xray) را همان‌طور که `BP_HELPERS` می‌گوید نصب و بررسی می‌کند: ریلیزهایی که BackPack ثابت کرده، با SHA256، در `/usr/local/lib/backpack/helpers/`. `install` و `verify` موقع build اجرا می‌شوند (خطا یعنی خطای build)؛ `verify` با هر شروع دوباره اجرا می‌شود و خط‌های `[helpers]` را چاپ می‌کند |
+| `Dockerfile` | دو مرحله: یک مرحلهٔ موقت Debian که یک glibc کوچک می‌دهد، بعد ایمیج 3x-ui که `supervisor bash curl gawk xz` و `ip`، `tc`، `ss` و `ping` واقعی (iproute2 و iputils؛ ردیف‌های GRE، xDi و SNI در تست اتصال صدایشان می‌کنند) را نصب می‌کند، باینری BackPack (تأیید با `SHA256SUMS`) را دانلود می‌کند، هسته‌های کمکی BackPack را نصب می‌کند (از طریق `helpers.sh`؛ اگر یکی نباشد build خطا می‌دهد)، `rebecca-node` و Xray (ورژن ثابت، تأیید با `rebecca.sha256`) را دانلود می‌کند و اسکریپت‌ها را کپی می‌کند |
+| `helpers.sh` | هسته‌های کمکی BackPack (NaiveProxy، sing-box، Xray) را نصب و بررسی می‌کند: ریلیزهایی که BackPack ثابت کرده، با SHA256، در `/usr/local/lib/backpack/helpers/`. `install` و `verify` موقع build اجرا می‌شوند (خطا یعنی خطای build)؛ `verify` با هر شروع دوباره اجرا می‌شود و خط‌های `[helpers]` را چاپ می‌کند |
 | `entrypoint.sh` | `XRAY_PANEL` را می‌خواند و همان حالت را آماده می‌کند (3x-ui: دیتابیس و پورت `2053` که با هر شروع دوباره تنظیم می‌شود)، وضعیت هسته‌ها را گزارش می‌دهد (`helpers.sh verify`؛ کانتینر را هیچ‌وقت متوقف نمی‌کند)، `panel-config.sh` را اجرا می‌کند، بعد `exec supervisord` |
 | `supervisord.conf` | برنامه‌ها: `backpack-webui`، `backpack-monitor` و `tunnel-setup` و `connection-test` (هر دو یک‌بار مصرف)؛ فایل پنلِ انتخاب‌شده را هم می‌خواند |
 | `panel-sanaei.conf` / `panel-rebecca.conf` | برنامهٔ هر حالت: `x-ui`، یا `rebecca-node` |
@@ -700,7 +691,7 @@ fly machine list                                     # باید دقیقاً ی�
 | `rebecca-node-cli.sh` | به‌صورت دستور `rebecca-node` نصب می‌شود؛ دکمه‌های «Restart service» و «Update service» پنل، نود را مجبور به اجرای آن می‌کنند (نسخهٔ اصلی Docker یا systemd می‌خواهد). `restart`، `up`، `down`، `status` و `version` روی supervisord کار می‌کنند؛ `update` و بقیه می‌گویند که نود بخشی از ایمیج است |
 | `rebecca.sha256` | چک‌سام دانلودهای نود و Xray |
 | `panel-config.sh` | از `PANEL_*` فایل `/etc/backpack/webui.json` را می‌نویسد (اتمی، مجوز `0600`) و در نبودشان مقدار تصادفی می‌سازد |
-| `apply-link.sh` | `backpack link apply` را با `TUNNEL_LINK` (و `TUNNEL_NAME`، `TUNNEL_HOST`) اجرا می‌کند. کد خروج `4` («ساخته شد ولی هنوز وصل نشده») را موفقیت حساب می‌کند |
+| `apply-link.sh` | `backpack link apply` را با `TUNNEL_LINK` اجرا می‌کند. کد خروج `4` («ساخته شد ولی هنوز وصل نشده») را موفقیت حساب می‌کند |
 | `conn-test.sh` | `backpack link apply` را با لینک تست اتصال `TEST_LINK` اجرا می‌کند (اول چک می‌کند واقعاً لینک تست باشد تا مقدار اشتباه پیام روشن بگیرد)، اول در لاگ می‌نویسد این میزبان چه چیزی می‌دهد (سوکت خام، `NET_ADMIN`، `/dev/net/tun`) و خروجی را با `[connection-test]` شروع می‌کند. بدون `TEST_LINK` فقط همین را می‌گوید |
 | `fake_systemctl.sh` | جایگزین `systemctl` برای کانتینر بدون systemd |
 | `fake_journalctl.sh` | جایگزین `journalctl`؛ لاگ‌ها را از `/var/log` می‌خواند تا صفحهٔ Logs پنل کار کند |
@@ -742,14 +733,11 @@ git clone https://github.com/<نام-کاربری>/Backpack-Railway.git
 cd Backpack-Railway
 
 docker build -t backpack-railway .
-# ورژن مشخص: docker build --build-arg BACKPACK_VERSION=v1.8.5 -t backpack-railway .
-# هسته‌های کمکی (پیش‌فرض naive,xray؛ خالی = هیچ‌کدام): docker build --build-arg BP_HELPERS=xray -t backpack-railway .
 # برای نود ربکا این را اضافه کن:  -e XRAY_PANEL=rebecca -e REBECCA_NODE_BUNDLE="$(cat node_install_bundle.pem)"
 
 docker run --rm -it \
   -p 2053:2053 -p 7777:7777 \
   -e TUNNEL_LINK='backpack://...' \
-  -e PANEL_PATH='k7Hq2mVx9TnPaw' \
   -e PANEL_PASSWORD='a-strong-password' \
   -v xui-data:/etc/x-ui \
   backpack-railway

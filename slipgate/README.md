@@ -79,6 +79,8 @@ workflow اپ، Volume و IPv4 اختصاصی را می‌سازد، دیپلو�
 
 ۵. [رکوردهای DNS](#dns) را بسازید و workflow را دوباره اجرا کنید.
 
+از workflow اصلی **Deploy to Fly.io** هم می‌شود: کادر `slipgate` را `yes` (همراه BackPack) یا `only` (فقط SlipGate) بگذارید و `slipgate_domain` و `slipgate_password` را پر کنید. بقیه در `slipgate_options` با فاصله: `user=ali disable=soar-direct,naive naive_domain=n.mydomain.com app=my-slipgate`. ‏`region` و `org` مشترک‌اند.
+
 <a id="dns"></a>
 
 ## رکوردهای DNS

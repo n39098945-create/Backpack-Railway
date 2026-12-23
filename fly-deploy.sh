@@ -13,11 +13,7 @@
 #   TEST_LINK         optional: a BackPack Connection Test link (backpack://t....); the container
 #                     runs the test at start and prints the verdict in the logs (fly logs).
 #                     Remove it afterwards:  fly secrets unset TEST_LINK -a <app>
-#   PANEL_PATH        secret path of the BackPack web panel          (recommended)
 #   PANEL_PASSWORD    password of the BackPack web panel             (recommended)
-#   TUNNEL_NAME       optional: name for the tunnel
-#   TUNNEL_HOST       optional: Iran server address, if the link does not carry it
-#   BACKPACK_VERSION  optional: BackPack version to build in, e.g. v1.8.5 (default: latest)
 #   XRAY_PANEL        optional: sanaei (the default: the 3x-ui panel runs here) or rebecca (only
 #                     rebecca-node, managed by your Rebecca panel on another server). The app
 #                     keeps the value; to switch back, deploy with XRAY_PANEL=sanaei.
@@ -32,7 +28,6 @@
 #   REBECCA_NODE_PUBLIC
 #                     Rebecca only, optional: true publishes the node port on a dedicated IPv4
 #                     (billed monthly). Give it, and a non-default port, on every deploy.
-#   BP_HELPERS        optional, build time: naive,xray (default), naive, xray or none
 #   FLY_APP_NAME      app name: lowercase letters, digits and dashes, unique on all of Fly.io
 #                     (in GitHub Actions the default is backpack-<repository owner>)
 #   FLY_REGION        Fly region code (default: fra; an app that already has machines keeps their region)
@@ -147,16 +142,16 @@ if [ -n "${REBECCA_CONTROL_BOOTSTRAP:-}" ]; then
 fi
 secrets=()
 set_names=()   # only these are printed: a value may hold a private key
-for name in TUNNEL_LINK TEST_LINK TUNNEL_NAME TUNNEL_HOST PANEL_PATH PANEL_PASSWORD \
+for name in TUNNEL_LINK TEST_LINK PANEL_PASSWORD \
             XRAY_PANEL BACKPACK_WEBUI BACKPACK_MONITOR REBECCA_NODE_PORT \
             REBECCA_NODE_BUNDLE REBECCA_NODE_TO_MASTER REBECCA_CONTROL_BOOTSTRAP; do
     if [ -n "${!name:-}" ]; then secrets+=("$name=${!name}"); set_names+=("$name"); fi
 done
 say "Setting secrets: $(IFS=,; printf '%s' "${set_names[*]}")"
 "$FLY" secrets set --stage --app "$APP" "${secrets[@]}" >/dev/null
-if [ -z "${PANEL_PATH:-}" ] || [ -z "${PANEL_PASSWORD:-}" ]; then
-    say "NOTE: PANEL_PATH / PANEL_PASSWORD are not both set. The BackPack panel then gets a random path and"
-    say "      password at every start, printed once in the logs (fly logs). Set both to keep them."
+if [ -z "${PANEL_PASSWORD:-}" ]; then
+    say "NOTE: PANEL_PASSWORD is not set. The BackPack panel then gets a random password at every start,"
+    say "      printed in the logs (fly logs). Set it to keep one."
 fi
 
 # --- 4. deploy exactly one machine --------------------------------------------------------------------
@@ -213,12 +208,6 @@ sys.exit(0 if any(str({k.lower(): v for k, v in i.items()}.get("type", "")).lowe
         "$FLY" ips allocate-v4 --app "$APP" --yes
     fi
 fi
-if [ -n "${BACKPACK_VERSION:-}" ]; then args+=(--build-arg "BACKPACK_VERSION=$BACKPACK_VERSION"); fi
-if [ -n "${BP_HELPERS:-}" ]; then
-    helpers=$BP_HELPERS
-    [ "$helpers" != none ] || helpers=""
-    args+=(--build-arg "BP_HELPERS=$helpers")
-fi
 say "Deploying ..."
 "$FLY" "${args[@]}"
 
@@ -256,9 +245,9 @@ say ""
 say "Done."
 if [ "$panel" = rebecca ]; then
     if [ "$PORT" = 7777 ]; then
-        say "  BackPack panel : https://$APP.fly.dev/<PANEL_PATH>/"
+        say "  BackPack panel : https://$APP.fly.dev/<path>/"
     else
-        say "  BackPack panel : not public. Run  fly proxy 7777:7777 -a $APP  and open http://localhost:7777/<PANEL_PATH>/"
+        say "  BackPack panel : not public. Run  fly proxy 7777:7777 -a $APP  and open http://localhost:7777/<path>/"
         say "                   (nothing answers on public port $PORT in this mode; internal_port = 7777 in fly.toml publishes this panel)"
     fi
     say "  Rebecca node   : no panel here. On the Iran server forward e.g. 127.0.0.1:62060=127.0.0.1:62050 in the tunnel,"
@@ -269,13 +258,14 @@ if [ "$panel" = rebecca ]; then
 elif [ "$PORT" = 2053 ]; then
     say "  $XNAME  : https://$APP.fly.dev/"
     say "                   $XLOGIN"
-    say "  BackPack panel : not public. Run  fly proxy 7777:7777 -a $APP  and open http://localhost:7777/<PANEL_PATH>/"
+    say "  BackPack panel : not public. Run  fly proxy 7777:7777 -a $APP  and open http://localhost:7777/<path>/"
 else
-    say "  BackPack panel : https://$APP.fly.dev/<PANEL_PATH>/"
+    say "  BackPack panel : https://$APP.fly.dev/<path>/"
     say "  $XNAME  : not public. Run  fly proxy 2053:2053 -a $APP  and open http://localhost:2053/"
     say "                   $XLOGIN"
 fi
 if [ "$PUBLIC" = yes ]; then
     say "  Node port      : public, $NODE_PORT on the app's dedicated IPv4 (fly ips list -a $APP)"
 fi
+say "  Panel path     : in the logs, the line '[panel] web panel on port ... under /<path>/'"
 say "  Logs           : fly logs -a $APP"

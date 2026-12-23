@@ -20,14 +20,6 @@ on:
         type: choice
         default: default
         options: [default, sanaei, rebecca]
-      tunnel_name:
-        description: "Tunnel name (empty = from the link)"
-        type: string
-        required: false
-      tunnel_host:
-        description: "Iran server address, only if the link has none"
-        type: string
-        required: false
       memory:
         description: "Machine memory in MB: 256, 512, 1024, 2048 (empty = 512)"
         type: string
@@ -36,15 +28,6 @@ on:
         description: "Fly organization (empty = personal)"
         type: string
         required: false
-      backpack_version:
-        description: "BackPack version, e.g. v1.8.5 (empty = latest)"
-        type: string
-        required: false
-      bp_helpers:
-        description: "Protocol helpers built into the image (default = naive,xray)"
-        type: choice
-        default: default
-        options: [default, "naive,xray", naive, xray, none]
       backpack_webui:
         description: "BackPack web panel on/off"
         type: choice
@@ -72,10 +55,6 @@ on:
         description: "Connection Test link (empty = secret TEST_LINK)"
         type: string
         required: false
-      panel_path:
-        description: "Secret path of the BackPack panel (empty = secret PANEL_PATH)"
-        type: string
-        required: false
       panel_password:
         description: "BackPack panel password (empty = secret PANEL_PASSWORD)"
         type: string
@@ -97,6 +76,23 @@ on:
         type: choice
         default: default
         options: [default, "true", "false"]
+      slipgate:
+        description: "SlipGate (separate app): no, yes = deploy it too, only = SlipGate alone, stop = turn its tunnels off"
+        type: choice
+        default: "no"
+        options: ["no", "yes", "only", "stop"]
+      slipgate_domain:
+        description: "SlipGate domain (empty = variable SLIPGATE_DOMAIN, else example.com)"
+        type: string
+        required: false
+      slipgate_password:
+        description: "SlipGate password (empty = secret SLIPGATE_PASSWORD, else generated)"
+        type: string
+        required: false
+      slipgate_options:
+        description: "SlipGate extras, space separated: user=ali disable=soar-direct,naive naive_domain=n.x.com app=my-slipgate"
+        type: string
+        required: false
   push:
     branches: [main, master]
 
@@ -110,7 +106,7 @@ permissions:
 jobs:
   deploy:
     # A push only deploys when the repository variable FLY_AUTODEPLOY is "true".
-    if: github.event_name == 'workflow_dispatch' || vars.FLY_AUTODEPLOY == 'true'
+    if: (github.event_name == 'workflow_dispatch' && inputs.slipgate != 'only' && inputs.slipgate != 'stop') || (github.event_name == 'push' && vars.FLY_AUTODEPLOY == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -121,7 +117,7 @@ jobs:
       # Values typed into the form are hidden in the logs before any step can print them.
       - name: Hide secret values
         run: |
-          jq -r '.inputs // {} | [.tunnel_link, .test_link, .panel_path, .panel_password, .rebecca_node_bundle, .rebecca_control_bootstrap] | .[] | select(. != null and . != "")' "$GITHUB_EVENT_PATH" |
+          jq -r '.inputs // {} | [.tunnel_link, .test_link, .panel_password, .rebecca_node_bundle, .rebecca_control_bootstrap] | .[] | select(. != null and . != "")' "$GITHUB_EVENT_PATH" |
           while IFS= read -r value; do
               echo "::add-mask::${value//'%'/%25}"
           done
@@ -138,16 +134,23 @@ jobs:
           FLY_VM_MEMORY: ${{ inputs.memory || vars.FLY_VM_MEMORY }}
           TUNNEL_LINK: ${{ inputs.tunnel_link || secrets.TUNNEL_LINK }}
           TEST_LINK: ${{ inputs.test_link || secrets.TEST_LINK }}
-          TUNNEL_NAME: ${{ inputs.tunnel_name || vars.TUNNEL_NAME }}
-          TUNNEL_HOST: ${{ inputs.tunnel_host || vars.TUNNEL_HOST }}
-          PANEL_PATH: ${{ inputs.panel_path || secrets.PANEL_PATH }}
           PANEL_PASSWORD: ${{ inputs.panel_password || secrets.PANEL_PASSWORD }}
-          BACKPACK_VERSION: ${{ inputs.backpack_version || vars.BACKPACK_VERSION }}
           XRAY_PANEL: ${{ inputs.xray_panel != 'default' && inputs.xray_panel || vars.XRAY_PANEL }}
           REBECCA_NODE_BUNDLE: ${{ inputs.rebecca_node_bundle || secrets.REBECCA_NODE_BUNDLE }}
           REBECCA_NODE_TO_MASTER: ${{ inputs.rebecca_node_to_master != 'default' && inputs.rebecca_node_to_master || vars.REBECCA_NODE_TO_MASTER }}
           REBECCA_NODE_PORT: ${{ inputs.rebecca_node_port || vars.REBECCA_NODE_PORT }}
           BACKPACK_WEBUI: ${{ inputs.backpack_webui != 'default' && inputs.backpack_webui || vars.BACKPACK_WEBUI }}
           BACKPACK_MONITOR: ${{ inputs.backpack_monitor != 'default' && inputs.backpack_monitor || vars.BACKPACK_MONITOR }}
-          BP_HELPERS: ${{ inputs.bp_helpers != 'default' && inputs.bp_helpers || vars.BP_HELPERS }}
           REBECCA_CONTROL_BOOTSTRAP: ${{ inputs.rebecca_control_bootstrap || secrets.REBECCA_CONTROL_BOOTSTRAP }}
+
+  # The same job as the "SlipGate on Fly.io" workflow: its own app, IPv4 and test.
+  slipgate:
+    if: github.event_name == 'workflow_dispatch' && inputs.slipgate != 'no'
+    uses: ./.github/workflows/slipgate-fly.yml
+    secrets: inherit
+    with:
+      domain: ${{ inputs.slipgate_domain }}
+      enable: ${{ inputs.slipgate != 'stop' }}
+      region: ${{ inputs.region }}
+      org: ${{ inputs.org }}
+      options: ${{ inputs.slipgate_options }}

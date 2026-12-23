@@ -35,7 +35,7 @@ else
     cd /app && ./x-ui setting -port 2053
 fi
 
-# BackPack's protocol helpers (BP_HELPERS, installed while the image was built): say in the log, with
+# BackPack's protocol helpers (installed while the image was built): say in the log, with
 # one line each, which ones are there and run. Only a report: the build already refuses an image whose
 # helpers are missing, so this never stops the container.
 /usr/local/bin/helpers.sh verify || echo "WARNING: a BackPack helper is missing or does not run (see [helpers] above): the Connection Test will skip the rows that need it."
@@ -61,7 +61,7 @@ export BACKPACK_WEBUI_AUTOSTART BACKPACK_MONITOR_AUTOSTART
 if [ "$BACKPACK_WEBUI_AUTOSTART" = true ]; then
     /usr/local/bin/panel-config.sh
 else
-    echo "[panel] BackPack web panel is off (BACKPACK_WEBUI=false): nothing listens on its port. PANEL_PATH / PANEL_PASSWORD are not used."
+    echo "[panel] BackPack web panel is off (BACKPACK_WEBUI=false): nothing listens on its port. PANEL_PASSWORD is not used."
 fi
 if [ "$BACKPACK_MONITOR_AUTOSTART" = false ]; then
     echo "[monitor] BackPack watchdog is off (BACKPACK_MONITOR=false)."
