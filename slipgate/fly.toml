@@ -30,6 +30,17 @@ primary_region = "fra"
   [[services.ports]]
     port = 443
 
+# Port 80 lets Let's Encrypt check the NaiveProxy domain over HTTP too (Caddy answers it).
+[[services]]
+  protocol = "tcp"
+  internal_port = 80
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+  [[services.ports]]
+    port = 80
+
 # Ten tunnels use about 150 MB when idle.
 [[vm]]
   memory = "512mb"

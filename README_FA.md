@@ -572,6 +572,8 @@ fly tokens create org -o personal -x 8760h
 
 **۴.** **Actions ← Deploy to Fly.io ← Run workflow** را بزن. app (با نام `backpack-<نام-GitHub-تو>`) و Volume را می‌سازد، secrets را می‌گذارد، یک ماشین دیپلوی می‌کند و چک می‌کند یکی بماند. آخر لاگ آدرس‌ها را نشان می‌دهد.
 
+کادرهای Run workflow: نام app، region، حافظه، سازمان، `XRAY_PANEL`، نام و آدرس تونل، نسخهٔ BackPack، `BP_HELPERS`، `BACKPACK_WEBUI`، `BACKPACK_MONITOR`، و برای نود ربکا `REBECCA_NODE_PORT` و `REBECCA_NODE_TO_MASTER`. کادر خالی یا `default` یعنی مقدار Variable هم‌نام (یا پیش‌فرض). `BACKPACK_WEBUI`، `BACKPACK_MONITOR` و `REBECCA_NODE_PORT` روی app می‌مانند. لینک‌ها و رمزها فقط در Secrets.
+
 **Variables** اختیاری (تب *Variables* همان صفحه): `FLY_APP_NAME` (نام app؛ باید در Fly یکتا باشد)، `FLY_REGION` (پیش‌فرض `fra`؛ اگر app از قبل وجود داشته باشد، region ماشین همان استفاده می‌شود و مقدار متفاوت اسکریپت را با توضیح متوقف می‌کند، چون Volume فقط در region همان ماشین کار می‌کند)، `FLY_ORG` (پیش‌فرض `personal`)، `FLY_VM_MEMORY` (پیش‌فرض `512`؛ `256` فقط برای نود ربکا است، [هزینه‌ها](#هزینهها))، `TUNNEL_NAME`، `TUNNEL_HOST`، `BACKPACK_VERSION`، `XRAY_PANEL` (`sanaei` یا `rebecca`)، و `FLY_AUTODEPLOY` = `true` برای دیپلوی دوباره با هر push. بعد از **Sync fork** هم workflow را دوباره اجرا کن (یا از `FLY_AUTODEPLOY` استفاده کن).
 
 #### از روی کامپیوتر خودت

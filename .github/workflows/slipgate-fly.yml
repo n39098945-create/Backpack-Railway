@@ -19,6 +19,14 @@ on:
         description: "NaiveProxy domain (empty = the domain itself)"
         type: string
         required: false
+      username:
+        description: "Login name for the tunnels (empty = user1). Password: secret SLIPGATE_PASSWORD"
+        type: string
+        required: false
+      org:
+        description: "Fly organization (empty = personal)"
+        type: string
+        required: false
       app_name:
         description: "Fly app name (empty = slipgate-<your user name>)"
         type: string
@@ -47,10 +55,11 @@ jobs:
       SLIPGATE_DISABLE: ${{ inputs.disable || vars.SLIPGATE_DISABLE }}
       SLIPGATE_NAIVE_DOMAIN: ${{ inputs.naive_domain || vars.SLIPGATE_NAIVE_DOMAIN }}
       SLIPGATE_APP_NAME: ${{ inputs.app_name || vars.SLIPGATE_APP_NAME }}
+      SLIPGATE_USER: ${{ inputs.username || vars.SLIPGATE_USER }}
       # A secret, not an input: inputs are visible to everyone who can see the run.
       SLIPGATE_PASSWORD: ${{ secrets.SLIPGATE_PASSWORD }}
       FLY_REGION: ${{ inputs.region || vars.FLY_REGION }}
-      FLY_ORG: ${{ vars.FLY_ORG }}
+      FLY_ORG: ${{ inputs.org || vars.FLY_ORG }}
       # Versions of the test clients.
       VAYDNS_REF: a0ff70110d5e96686ab8f4c8e1c44cd09be07a75
       SLIPSTREAM_REF: 7de506b222c83ae97a19a618e33fe26899af1bd5

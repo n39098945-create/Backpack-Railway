@@ -15,6 +15,55 @@ on:
         description: "Fly region code, e.g. fra. Empty = variable FLY_REGION, else fra"
         required: false
         default: ""
+      xray_panel:
+        description: "What runs next to the tunnel (default = variable XRAY_PANEL, else sanaei)"
+        type: choice
+        default: default
+        options: [default, sanaei, rebecca]
+      tunnel_name:
+        description: "Tunnel name (empty = from the link)"
+        type: string
+        required: false
+      tunnel_host:
+        description: "Iran server address, only if the link has none"
+        type: string
+        required: false
+      memory:
+        description: "Machine memory in MB: 256, 512, 1024, 2048 (empty = 512)"
+        type: string
+        required: false
+      org:
+        description: "Fly organization (empty = personal)"
+        type: string
+        required: false
+      backpack_version:
+        description: "BackPack version, e.g. v1.8.5 (empty = latest)"
+        type: string
+        required: false
+      bp_helpers:
+        description: "Protocol helpers built into the image (default = naive,xray)"
+        type: choice
+        default: default
+        options: [default, "naive,xray", naive, xray, none]
+      backpack_webui:
+        description: "BackPack web panel on/off"
+        type: choice
+        default: default
+        options: [default, "true", "false"]
+      backpack_monitor:
+        description: "BackPack watchdog and Telegram bot on/off"
+        type: choice
+        default: default
+        options: [default, "true", "false"]
+      rebecca_node_port:
+        description: "Rebecca only: node port (empty = 62050)"
+        type: string
+        required: false
+      rebecca_node_to_master:
+        description: "Rebecca only: print the node certificate in the log"
+        type: choice
+        default: default
+        options: [default, "true", "false"]
   push:
     branches: [main, master]
 
@@ -42,16 +91,20 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           FLY_APP_NAME: ${{ inputs.app_name || vars.FLY_APP_NAME }}
           FLY_REGION: ${{ inputs.region || vars.FLY_REGION }}
-          FLY_ORG: ${{ vars.FLY_ORG }}
-          FLY_VM_MEMORY: ${{ vars.FLY_VM_MEMORY }}
+          FLY_ORG: ${{ inputs.org || vars.FLY_ORG }}
+          FLY_VM_MEMORY: ${{ inputs.memory || vars.FLY_VM_MEMORY }}
           TUNNEL_LINK: ${{ secrets.TUNNEL_LINK }}
           TEST_LINK: ${{ secrets.TEST_LINK }}
-          TUNNEL_NAME: ${{ vars.TUNNEL_NAME }}
-          TUNNEL_HOST: ${{ vars.TUNNEL_HOST }}
+          TUNNEL_NAME: ${{ inputs.tunnel_name || vars.TUNNEL_NAME }}
+          TUNNEL_HOST: ${{ inputs.tunnel_host || vars.TUNNEL_HOST }}
           PANEL_PATH: ${{ secrets.PANEL_PATH }}
           PANEL_PASSWORD: ${{ secrets.PANEL_PASSWORD }}
-          BACKPACK_VERSION: ${{ vars.BACKPACK_VERSION }}
-          XRAY_PANEL: ${{ vars.XRAY_PANEL }}
+          BACKPACK_VERSION: ${{ inputs.backpack_version || vars.BACKPACK_VERSION }}
+          XRAY_PANEL: ${{ inputs.xray_panel != 'default' && inputs.xray_panel || vars.XRAY_PANEL }}
           REBECCA_NODE_BUNDLE: ${{ secrets.REBECCA_NODE_BUNDLE }}
-          REBECCA_NODE_TO_MASTER: ${{ vars.REBECCA_NODE_TO_MASTER }}
+          REBECCA_NODE_TO_MASTER: ${{ inputs.rebecca_node_to_master != 'default' && inputs.rebecca_node_to_master || vars.REBECCA_NODE_TO_MASTER }}
+          REBECCA_NODE_PORT: ${{ inputs.rebecca_node_port || vars.REBECCA_NODE_PORT }}
+          BACKPACK_WEBUI: ${{ inputs.backpack_webui != 'default' && inputs.backpack_webui || vars.BACKPACK_WEBUI }}
+          BACKPACK_MONITOR: ${{ inputs.backpack_monitor != 'default' && inputs.backpack_monitor || vars.BACKPACK_MONITOR }}
+          BP_HELPERS: ${{ inputs.bp_helpers != 'default' && inputs.bp_helpers || vars.BP_HELPERS }}
           REBECCA_CONTROL_BOOTSTRAP: ${{ secrets.REBECCA_CONTROL_BOOTSTRAP }}

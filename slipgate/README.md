@@ -67,6 +67,8 @@ NaiveProxy:   SlipNet ------------> <IPv4>:443/tcp -> Caddy (Fly.io)    -> Inter
 | `enable` | تیک‌خورده = روشن |
 | `disable` | تونل‌هایی که نمی‌خواهید، مثلاً `soar-direct,naive`. خالی = هر ۱۰ تا |
 | `naive_domain` | فقط اگر NaiveProxy روی دامنهٔ دیگری باشد |
+| `username` | نام کاربری تونل‌ها. خالی = `user1`. رمز در Secret `SLIPGATE_PASSWORD` است |
+| `org` | سازمان Fly. خالی = `personal` |
 | `app_name` | خالی = `slipgate-<username>` |
 | `region` | `fra` |
 
@@ -131,11 +133,12 @@ fly logs -a slipgate-<github-username>
 | `SLIPGATE_NAIVE_DOMAIN` | Variable | همان دامنه | دامنهٔ NaiveProxy |
 | `SLIPGATE` | Variable | `true` | فعال‌کننده. `false` تونل‌ها را خاموش می‌کند، ولی ماشین و IP همچنان هزینه دارند |
 | `SLIPGATE_PASSWORD` | Secret | خودکار | ۸ تا ۶۴ کاراکتر از `A-Z a-z 0-9 . _ @ -` |
+| `SLIPGATE_USER` | Variable | `user1` | نام کاربری |
 | `SLIPGATE_APP_NAME` | Variable | `slipgate-<username>` | اگر نام تکراری بود |
 | `FLY_REGION` | Variable | `fra` | فقط پیش از اولین دیپلوی انتخاب کنید؛ Volume به همان region بسته است |
 | `FLY_ORG` | Variable | `personal` | نام سازمان Fly |
 
-نام کاربری `user1` است. تغییر متغیرها با اجرای دوبارهٔ workflow اعمال می‌شود. اگر `SLIPGATE_PASSWORD` را از GitHub پاک کردید، در Fly هم `fly secrets unset SLIPGATE_PASSWORD -a <app>` را بزنید.
+تغییر متغیرها با اجرای دوبارهٔ workflow اعمال می‌شود. اگر `SLIPGATE_PASSWORD` را از GitHub پاک کردید، در Fly هم `fly secrets unset SLIPGATE_PASSWORD -a <app>` را بزنید.
 
 <a id="هزینه"></a>
 

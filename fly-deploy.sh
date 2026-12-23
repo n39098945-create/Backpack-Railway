@@ -25,6 +25,10 @@
 #                     REBECCA_NODE_BUNDLE="$(cat node_install_bundle.pem)"
 #   REBECCA_NODE_TO_MASTER, REBECCA_CONTROL_BOOTSTRAP
 #                     Rebecca only, optional: the node connects to the panel (see the README).
+#   BACKPACK_WEBUI, BACKPACK_MONITOR
+#                     optional: true or false. The app keeps the value.
+#   REBECCA_NODE_PORT Rebecca only, optional (default 62050). The app keeps the value.
+#   BP_HELPERS        optional, build time: naive,xray (default), naive, xray or none
 #   FLY_APP_NAME      app name: lowercase letters, digits and dashes, unique on all of Fly.io
 #                     (in GitHub Actions the default is backpack-<repository owner>)
 #   FLY_REGION        Fly region code (default: fra; an app that already has machines keeps their region)
@@ -140,7 +144,8 @@ fi
 secrets=()
 set_names=()   # only these are printed: a value may hold a private key
 for name in TUNNEL_LINK TEST_LINK TUNNEL_NAME TUNNEL_HOST PANEL_PATH PANEL_PASSWORD \
-            XRAY_PANEL REBECCA_NODE_BUNDLE REBECCA_NODE_TO_MASTER REBECCA_CONTROL_BOOTSTRAP; do
+            XRAY_PANEL BACKPACK_WEBUI BACKPACK_MONITOR REBECCA_NODE_PORT \
+            REBECCA_NODE_BUNDLE REBECCA_NODE_TO_MASTER REBECCA_CONTROL_BOOTSTRAP; do
     if [ -n "${!name:-}" ]; then secrets+=("$name=${!name}"); set_names+=("$name"); fi
 done
 say "Setting secrets: $(IFS=,; printf '%s' "${set_names[*]}")"
@@ -163,6 +168,11 @@ grep -q "^[[:space:]]*memory = \"${VM_MEMORY}mb\"\$" "$CFG" || die "fly.toml mus
 
 args=(deploy --config "$CFG" --app "$APP" --remote-only --ha=false)
 if [ -n "${BACKPACK_VERSION:-}" ]; then args+=(--build-arg "BACKPACK_VERSION=$BACKPACK_VERSION"); fi
+if [ -n "${BP_HELPERS:-}" ]; then
+    helpers=$BP_HELPERS
+    [ "$helpers" != none ] || helpers=""
+    args+=(--build-arg "BP_HELPERS=$helpers")
+fi
 say "Deploying ..."
 "$FLY" "${args[@]}"
 

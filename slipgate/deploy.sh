@@ -38,6 +38,27 @@ sed -e "s|^app = .*|app = \"$APP\"|" -e "s|^primary_region = .*|primary_region =
 trap 'rm -f fly.deploy.toml' EXIT
 fly deploy --config fly.deploy.toml --app "$APP" --remote-only --ha=false \
     --env "SLIPGATE=${SLIPGATE:-true}" --env "SLIPGATE_DOMAIN=$SLIPGATE_DOMAIN" \
+    --env "SLIPGATE_USER=${SLIPGATE_USER:-}" \
     --env "SLIPGATE_DISABLE=${SLIPGATE_DISABLE:-}" --env "SLIPGATE_NAIVE_DOMAIN=${SLIPGATE_NAIVE_DOMAIN:-}"
 echo "Dedicated IPv4: $IP"
 [ -z "${GITHUB_OUTPUT:-}" ] || echo "ip=$IP" >> "$GITHUB_OUTPUT"
+
+# The DNS records to create, and whether the ones that can be looked up already point here.
+NAIVE_DOMAIN=${SLIPGATE_NAIVE_DOMAIN:-$SLIPGATE_DOMAIN}
+report() {
+    echo "### DNS records for $SLIPGATE_DOMAIN"
+    echo
+    echo "| type | name | value |"
+    echo "|---|---|---|"
+    echo "| A | ns.$SLIPGATE_DOMAIN | $IP |"
+    for sub in t ts s ss v vs r rs; do echo "| NS | $sub.$SLIPGATE_DOMAIN | ns.$SLIPGATE_DOMAIN |"; done
+    echo "| A | $NAIVE_DOMAIN | $IP |"
+    echo
+    [ "$SLIPGATE_DOMAIN" != example.com ] || { echo "Test run with example.com: create nothing."; return; }
+    for name in "ns.$SLIPGATE_DOMAIN" "$NAIVE_DOMAIN"; do
+        found=$(getent ahostsv4 "$name" | awk '{print $1}' | sort -u | tr '\n' ' ' || true)
+        if [ "$found" = "$IP " ]; then echo "- OK: $name points to $IP"
+        else echo "- **WRONG: $name points to '${found:-nothing}', it must be $IP**"; fi
+    done
+}
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then report | tee -a "$GITHUB_STEP_SUMMARY"; else report; fi
