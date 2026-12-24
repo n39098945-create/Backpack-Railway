@@ -77,12 +77,12 @@ on:
         default: default
         options: [default, "true", "false"]
       slipgate:
-        description: "SlipGate (separate app): no, yes = deploy it too, only = SlipGate alone, stop = turn its tunnels off"
+        description: "SlipGate in the same app: yes, no, or default (keep; variable SLIPGATE)"
         type: choice
-        default: "no"
-        options: ["no", "yes", "only", "stop"]
+        default: default
+        options: [default, "yes", "no"]
       slipgate_domain:
-        description: "SlipGate domain (empty = variable SLIPGATE_DOMAIN, else example.com)"
+        description: "SlipGate domain (empty = variable SLIPGATE_DOMAIN, else the one already set)"
         type: string
         required: false
       slipgate_password:
@@ -90,7 +90,7 @@ on:
         type: string
         required: false
       slipgate_options:
-        description: "SlipGate extras, space separated: user=ali disable=soar-direct,naive naive_domain=n.x.com app=my-slipgate"
+        description: "SlipGate extras, space separated: user=ali disable=soar-direct,naive naive_domain=n.x.com"
         type: string
         required: false
   push:
@@ -106,9 +106,13 @@ permissions:
 jobs:
   deploy:
     # A push only deploys when the repository variable FLY_AUTODEPLOY is "true".
-    if: (github.event_name == 'workflow_dispatch' && inputs.slipgate != 'only' && inputs.slipgate != 'stop') || (github.event_name == 'push' && vars.FLY_AUTODEPLOY == 'true')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.FLY_AUTODEPLOY == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      slipgate: ${{ steps.deploy.outputs.slipgate }}
+      ip: ${{ steps.deploy.outputs.ip }}
+      app: ${{ steps.deploy.outputs.app }}
     steps:
       - uses: actions/checkout@v4
 
@@ -117,13 +121,33 @@ jobs:
       # Values typed into the form are hidden in the logs before any step can print them.
       - name: Hide secret values
         run: |
-          jq -r '.inputs // {} | [.tunnel_link, .test_link, .panel_password, .rebecca_node_bundle, .rebecca_control_bootstrap] | .[] | select(. != null and . != "")' "$GITHUB_EVENT_PATH" |
+          jq -r '.inputs // {} | [.tunnel_link, .test_link, .panel_password, .rebecca_node_bundle, .rebecca_control_bootstrap, .slipgate_password] | .[] | select(. != null and . != "")' "$GITHUB_EVENT_PATH" |
           while IFS= read -r value; do
               echo "::add-mask::${value//'%'/%25}"
           done
 
+      # "user=ali disable=soar,naive naive_domain=n.x.com" from the one box for the rarer settings.
+      - name: Read the SlipGate options
+        if: inputs.slipgate_options != ''
+        env:
+          OPTIONS: ${{ inputs.slipgate_options }}
+        run: |
+          for item in $OPTIONS; do
+              value=${item#*=}
+              [[ $item == *=* && $value =~ ^[A-Za-z0-9.,_-]+$ ]] || { echo "Bad option: $item (write name=value)"; exit 1; }
+              case ${item%%=*} in
+                  user) echo "OPT_USER=$value" ;;
+                  disable) echo "OPT_DISABLE=$value" ;;
+                  naive_domain) echo "OPT_NAIVE_DOMAIN=$value" ;;
+                  *) echo "Unknown option: ${item%%=*} (use user, disable, naive_domain)" >&2; exit 1 ;;
+              esac >> "$GITHUB_ENV"
+          done
+
       - name: Deploy
-        run: bash fly-deploy.sh
+        id: deploy
+        run: |
+          export SLIPGATE_USER="${OPT_USER:-$SLIPGATE_USER}" SLIPGATE_DISABLE="${OPT_DISABLE:-$SLIPGATE_DISABLE}" SLIPGATE_NAIVE_DOMAIN="${OPT_NAIVE_DOMAIN:-$SLIPGATE_NAIVE_DOMAIN}"
+          bash fly-deploy.sh
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           PANEL_PORT: ${{ inputs.panel_port || vars.PANEL_PORT }}
@@ -142,15 +166,53 @@ jobs:
           BACKPACK_WEBUI: ${{ inputs.backpack_webui != 'default' && inputs.backpack_webui || vars.BACKPACK_WEBUI }}
           BACKPACK_MONITOR: ${{ inputs.backpack_monitor != 'default' && inputs.backpack_monitor || vars.BACKPACK_MONITOR }}
           REBECCA_CONTROL_BOOTSTRAP: ${{ inputs.rebecca_control_bootstrap || secrets.REBECCA_CONTROL_BOOTSTRAP }}
+          SLIPGATE: ${{ inputs.slipgate != 'default' && inputs.slipgate || vars.SLIPGATE }}
+          SLIPGATE_DOMAIN: ${{ inputs.slipgate_domain || vars.SLIPGATE_DOMAIN }}
+          SLIPGATE_PASSWORD: ${{ inputs.slipgate_password || secrets.SLIPGATE_PASSWORD }}
+          SLIPGATE_USER: ${{ vars.SLIPGATE_USER }}
+          SLIPGATE_DISABLE: ${{ vars.SLIPGATE_DISABLE }}
+          SLIPGATE_NAIVE_DOMAIN: ${{ vars.SLIPGATE_NAIVE_DOMAIN }}
 
-  # The same job as the "SlipGate on Fly.io" workflow: its own app, IPv4 and test.
-  slipgate:
-    if: github.event_name == 'workflow_dispatch' && inputs.slipgate != 'no'
-    uses: ./.github/workflows/slipgate-fly.yml
-    secrets: inherit
-    with:
-      domain: ${{ inputs.slipgate_domain }}
-      enable: ${{ inputs.slipgate != 'stop' }}
-      region: ${{ inputs.region }}
-      org: ${{ inputs.org }}
-      options: ${{ inputs.slipgate_options }}
+  # Connects to every SlipGate tunnel from outside, so you see PASS / FAIL for each.
+  slipgate-test:
+    needs: deploy
+    if: needs.deploy.outputs.slipgate == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      VAYDNS_REF: a0ff70110d5e96686ab8f4c8e1c44cd09be07a75
+      SLIPSTREAM_REF: 7de506b222c83ae97a19a618e33fe26899af1bd5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Cache the slipstream test client
+        id: slipstream
+        uses: actions/cache@v4
+        with:
+          path: ~/clients/slipstream-client
+          key: slipstream-client-${{ runner.os }}-${{ env.SLIPSTREAM_REF }}
+      - name: Build the slipstream test client
+        if: steps.slipstream.outputs.cache-hit != 'true'
+        run: |
+          git clone -q https://github.com/Mygod/slipstream-rust /tmp/slipstream
+          cd /tmp/slipstream
+          git checkout -q "$SLIPSTREAM_REF"
+          git submodule update --init --recursive -q
+          cargo build --release -p slipstream-client
+          mkdir -p ~/clients && cp target/release/slipstream-client ~/clients/
+      - name: Build the other test clients
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq sshpass >/dev/null
+          mkdir -p ~/clients
+          GOBIN=$HOME/clients go install www.bamsoftware.com/git/dnstt.git/dnstt-client@latest
+          git clone -q https://github.com/net2share/vaydns /tmp/vaydns
+          (cd /tmp/vaydns && git checkout -q "$VAYDNS_REF" && go build -o ~/clients/vaydns-client ./vaydns-client)
+          (cd slipgate/test/soarfwd && go mod tidy && go build -o ~/clients/soarfwd .)
+          echo "$HOME/clients" >> "$GITHUB_PATH"
+      - name: Test every tunnel from outside
+        run: bash slipgate/test.sh "${{ needs.deploy.outputs.ip }}" "${{ needs.deploy.outputs.app }}"

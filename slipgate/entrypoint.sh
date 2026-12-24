@@ -1,6 +1,5 @@
 #!/bin/bash
-# All ten SlipGate tunnels in one container. Variables:
-#   SLIPGATE              true to run
+# All ten SlipGate tunnels, started by start.sh next to BackPack. Variables:
 #   SLIPGATE_DOMAIN       your domain, e.g. example.com
 #   SLIPGATE_USER         optional (default: user1)
 #   SLIPGATE_PASSWORD     optional (default: generated once and kept on the volume)
@@ -17,14 +16,15 @@ LISTEN=${SLIPGATE_LISTEN:-fly-global-services:53}
 # sshd has its own loopback address: it is the only thing naive clients may reach on loopback.
 SSH_IP=127.0.0.2
 SSH_ADDR=$SSH_IP:22
-SOCKS_ADDR=127.0.0.1:1080
+SOCKS_ADDR=127.0.0.1:51080
+# Internal ports of NaiveProxy (public 443 and 80): free for your own services inside the machine.
+HTTPS_PORT=8444
+HTTP_PORT=8081
+# Runs what talks to the outside for the users as an ordinary account (the firewall relies on it).
+UNPRIV="setpriv --reuid=sgrun --regid=sgrun --clear-groups"
 SSH_GROUP=slipgate-ssh
 DECOY=https://www.wikipedia.org
 
-case "${SLIPGATE:-}" in
-    true|1|yes|on) ;;
-    *) say "SLIPGATE is not true - nothing runs."; exec sleep infinity ;;
-esac
 clean_domain() { local d; d=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]'); echo "${d%.}"; }
 valid_domain() { [[ $1 =~ ^([a-z0-9-]+\.)+[a-z]{2,}$ ]]; }
 DOMAIN=$(clean_domain "${SLIPGATE_DOMAIN:-}")
@@ -109,9 +109,9 @@ while read -r tag sub port; do
         soar)
             extra="\"soar\": {\"private_key\": \"$DATA/soar.key\", \"public_key\": \"$SOAR_PUB\"}"
             if [ "$backend" = ssh ]; then
-                commands+=("slipgate soar serve --listen 127.0.0.1:$port --zone $d --key-file $DATA/soar.key --backend $target")
+                commands+=("$UNPRIV slipgate soar serve --listen 127.0.0.1:$port --zone $d --key-file $DATA/soar.key --backend $target")
             else
-                commands+=("slipgate soar serve --listen 127.0.0.1:$port --zone $d --key-file $DATA/soar.key --allow-ports 80,443")
+                commands+=("$UNPRIV slipgate soar serve --listen 127.0.0.1:$port --zone $d --key-file $DATA/soar.key --allow-ports 80,443")
             fi ;;
     esac
     tunnels+=("{\"tag\": \"$tag\", \"transport\": \"$transport\", \"backend\": \"$backend\", \"domain\": \"$d\", \"port\": $port, \"enabled\": true, $extra}")
@@ -172,7 +172,7 @@ SSHD
     mkdir -p /run/sshd && chmod 755 /run/sshd
     commands+=("/usr/sbin/sshd -D -e -f $CONF/sshd_config")
 fi
-[ -z "$socks_needed" ] || commands+=("slipgate socks serve --creds-file $DATA/creds")
+[ -z "$socks_needed" ] || commands+=("$UNPRIV slipgate socks serve --port ${SOCKS_ADDR##*:} --creds-file $DATA/creds")
 [ -z "$records" ] || commands+=("slipgate dnsrouter serve")
 
 # ---- NaiveProxy: Caddy on TCP 443 with a real certificate ----
@@ -185,6 +185,8 @@ if [ -n "$naive" ]; then
     cat > "$CONF/Caddyfile" <<CADDY
 {
   admin off
+  http_port $HTTP_PORT
+  https_port $HTTPS_PORT
   skip_install_trust
   storage file_system $DATA/caddy
   log {
@@ -193,7 +195,7 @@ if [ -n "$naive" ]; then
   }
 }
 
-:443, $NAIVE_DOMAIN {
+:$HTTPS_PORT, $NAIVE_DOMAIN {
   $tls
   route {
     forward_proxy {
@@ -211,8 +213,20 @@ if [ -n "$naive" ]; then
   }
 }
 CADDY
-    commands+=("caddy-naive run --config $CONF/Caddyfile --adapter caddyfile")
+    chgrp sgrun "$CONF/Caddyfile" && chmod 640 "$CONF/Caddyfile"
+    chown -R sgrun:sgrun "$DATA/caddy"
+    commands+=("$UNPRIV env HOME=$DATA/caddy caddy-naive run --config $CONF/Caddyfile --adapter caddyfile")
 fi
+
+# The unprivileged processes read these (and only these).
+chgrp sgrun "$DATA" "$CONF" "$DATA/creds" "$DATA/soar.key"
+chmod 750 "$DATA" "$CONF"
+chmod 640 "$DATA/creds" "$DATA/soar.key"
+
+# For slipgate/test.sh, which checks the deployment from outside.
+echo "$DOMAIN" > "$DATA/domain"
+echo "$NAIVE_DOMAIN" > "$DATA/naive_domain"
+echo "${SLIPGATE_DISABLE:-}" > "$DATA/disable"
 
 say "DNS records:"
 [ -z "$records" ] || { say "  A   ns.$DOMAIN -> this app's dedicated IPv4"; for sub in $records; do say "  NS  $sub.$DOMAIN -> ns.$DOMAIN"; done; }
@@ -231,9 +245,10 @@ declare -A names
 for c in "${commands[@]}"; do
     # shellcheck disable=SC2086 # every part was validated above and has no spaces
     $c &
-    names[$!]=$(cut -d' ' -f1-3 <<<"$c")
+    names[$!]=${c#"$UNPRIV "}
 done
 # If any of them stops, stop the container so the platform restarts it.
 status=0
+trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
 wait -n -p stopped || status=$?
-die "a process stopped (exit $status): ${names[${stopped:-0}]:-unknown}"
+die "a process stopped (exit $status): $(cut -d' ' -f1-3 <<<"${names[${stopped:-0}]:-unknown}")"

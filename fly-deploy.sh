@@ -28,6 +28,10 @@
 #   REBECCA_NODE_PUBLIC
 #                     Rebecca only, optional: true publishes the node port on a dedicated IPv4
 #                     (billed monthly). Give it, and a non-default port, on every deploy.
+#   SLIPGATE          optional: yes runs the SlipGate tunnels in this same app (dedicated IPv4,
+#                     billed monthly; the panel moves to port 8443), no removes them. Empty keeps.
+#   SLIPGATE_DOMAIN, SLIPGATE_USER, SLIPGATE_PASSWORD, SLIPGATE_DISABLE, SLIPGATE_NAIVE_DOMAIN
+#                     optional, see slipgate/README.md. The app keeps the values.
 #   FLY_APP_NAME      app name: lowercase letters, digits and dashes, unique on all of Fly.io
 #                     (in GitHub Actions the default is backpack-<repository owner>)
 #   FLY_REGION        Fly region code (default: fra; an app that already has machines keeps their region)
@@ -79,6 +83,13 @@ REGION_GIVEN=no
 if [ -n "${FLY_REGION:-}" ]; then REGION_GIVEN=yes; fi
 ORG=${FLY_ORG:-personal}
 
+case "$(printf '%s' "${SLIPGATE:-}" | tr '[:upper:]' '[:lower:]')" in
+    '') SG=keep ;;
+    yes|true|1|on) SG=yes ;;
+    no|false|0|off) SG=no ;;
+    *) die "SLIPGATE is '$SLIPGATE'. Use yes or no." ;;
+esac
+
 # Memory is the part of the bill you choose (see FLY_VM_MEMORY above).
 VM_MEMORY=${FLY_VM_MEMORY:-512}
 if ! printf '%s' "$VM_MEMORY" | grep -Eq '^[0-9]+$' || [ "$VM_MEMORY" -lt 256 ] || [ "$VM_MEMORY" -gt 2048 ] || [ $((VM_MEMORY % 256)) -ne 0 ]; then
@@ -97,6 +108,30 @@ else
     say "Creating app $APP ..."
     "$FLY" apps create "$APP" --org "$ORG" \
         || die "Could not create the app. The name may already be taken on Fly.io (try another FLY_APP_NAME), or the token cannot create apps: use an organization token (fly tokens create org)."
+fi
+
+# --- SlipGate on or off: the app remembers it as the secret SLIPGATE_DOMAIN -----------------------
+app_secrets=$("$FLY" secrets list --app "$APP" 2>/dev/null || true)
+had_domain=no
+if grep -qw SLIPGATE_DOMAIN <<<"$app_secrets"; then had_domain=yes; fi
+if [ "$SG" = keep ]; then
+    SG=$had_domain
+    if [ -n "${SLIPGATE_DOMAIN:-}" ]; then SG=yes; fi
+fi
+if [ "$SG" = yes ]; then
+    # 3x-ui, BackPack and ten tunnels together do not fit in 512 MB.
+    if [ -z "${FLY_VM_MEMORY:-}" ]; then VM_MEMORY=1024; fi
+    if [ -z "${SLIPGATE_DOMAIN:-}" ] && [ "$had_domain" = no ]; then
+        SLIPGATE_DOMAIN=example.com
+        say "NOTE: no SLIPGATE_DOMAIN: using example.com, which only works for a test."
+    fi
+    say "SlipGate: on (memory ${VM_MEMORY} MB)"
+else
+    SLIPGATE_DOMAIN="" SLIPGATE_USER="" SLIPGATE_PASSWORD="" SLIPGATE_DISABLE="" SLIPGATE_NAIVE_DOMAIN=""
+    if [ "$had_domain" = yes ]; then
+        say "SlipGate: turning it off"
+        "$FLY" secrets unset --stage --app "$APP" SLIPGATE_DOMAIN >/dev/null
+    fi
 fi
 
 # --- region of the machines the app already has ---------------------------------------------------
@@ -144,11 +179,13 @@ secrets=()
 set_names=()   # only these are printed: a value may hold a private key
 for name in TUNNEL_LINK TEST_LINK PANEL_PASSWORD \
             XRAY_PANEL BACKPACK_WEBUI BACKPACK_MONITOR REBECCA_NODE_PORT \
-            REBECCA_NODE_BUNDLE REBECCA_NODE_TO_MASTER REBECCA_CONTROL_BOOTSTRAP; do
+            REBECCA_NODE_BUNDLE REBECCA_NODE_TO_MASTER REBECCA_CONTROL_BOOTSTRAP \
+            SLIPGATE_DOMAIN SLIPGATE_USER SLIPGATE_PASSWORD SLIPGATE_DISABLE SLIPGATE_NAIVE_DOMAIN; do
     if [ -n "${!name:-}" ]; then secrets+=("$name=${!name}"); set_names+=("$name"); fi
 done
 say "Setting secrets: $(IFS=,; printf '%s' "${set_names[*]}")"
 "$FLY" secrets set --stage --app "$APP" "${secrets[@]}" >/dev/null
+# (SLIPGATE_PASSWORD is optional: without it one is generated once and kept on the volume.)
 if [ -z "${PANEL_PASSWORD:-}" ]; then
     say "NOTE: PANEL_PASSWORD is not set. The BackPack panel then gets a random password at every start,"
     say "      printed in the logs (fly logs). Set it to keep one."
@@ -171,6 +208,9 @@ if [ "$PUBLIC" = yes ]; then
     case "$NODE_PORT" in
         80|443|62051|"${PANEL_PORT:-7777}") die "REBECCA_NODE_PORT $NODE_PORT is already used." ;;
     esac
+    if [ "$SG" = yes ]; then
+        case "$NODE_PORT" in 53|8443|8444|8081) die "REBECCA_NODE_PORT $NODE_PORT is used by SlipGate." ;; esac
+    fi
 fi
 CFG=fly.deploy.toml
 trap 'rm -f "$CFG"' EXIT
@@ -201,12 +241,24 @@ if [ "$PUBLIC" = yes ]; then
     port = $NODE_PORT
 TOML
     args+=(--env REBECCA_NODE_PUBLIC=true)
+fi
+if [ "$PUBLIC" = yes ] || [ "$SG" = yes ]; then
     ips=$("$FLY" ips list --app "$APP" --json)
     if ! python3 -c 'import json,sys
 sys.exit(0 if any(str({k.lower(): v for k, v in i.items()}.get("type", "")).lower() == "v4" for i in json.loads(sys.argv[1]) or []) else 1)' "$ips"; then
-        say "Allocating a dedicated IPv4 (billed monthly) for the node port ..."
+        say "Allocating a dedicated IPv4 (billed monthly) ..."
         "$FLY" ips allocate-v4 --app "$APP" --yes
     fi
+fi
+if [ "$SG" = yes ]; then
+    # NaiveProxy needs the raw ports 443 and 80, so the panel's public address moves to port 8443.
+    panel_port=${PANEL_PORT:-7777}
+    awk '/^\[http_service\]/ {skip=1; next} skip && /^\[/ {skip=0} !skip' "$CFG" > "$CFG.tmp" && mv "$CFG.tmp" "$CFG"
+    service() {  # <protocol> <public port> <internal port> [handlers]
+        printf '\n[[services]]\n  protocol = "%s"\n  internal_port = %s\n  auto_stop_machines = "off"\n  auto_start_machines = false\n  min_machines_running = 1\n\n  [[services.ports]]\n    port = %s\n' "$1" "$3" "$2"
+        [ -z "${4:-}" ] || printf '    handlers = %s\n' "$4"
+    }
+    { service tcp 8443 "$panel_port" '["tls", "http"]'; service udp 53 53; service tcp 443 8444; service tcp 80 8081; } >>"$CFG"
 fi
 say "Deploying ..."
 "$FLY" "${args[@]}"
@@ -243,6 +295,7 @@ case "$panel" in
 esac
 say ""
 say "Done."
+[ "$SG" = no ] || say "  (SlipGate is on: the BackPack panel is on port 8443, see the SlipGate lines below.)"
 if [ "$panel" = rebecca ]; then
     if [ "$PORT" = 7777 ]; then
         say "  BackPack panel : https://$APP.fly.dev/<path>/"
@@ -266,6 +319,19 @@ else
 fi
 if [ "$PUBLIC" = yes ]; then
     say "  Node port      : public, $NODE_PORT on the app's dedicated IPv4 (fly ips list -a $APP)"
+fi
+if [ "$SG" = yes ]; then
+    ip=$("$FLY" ips list --app "$APP" --json | python3 -c 'import json,sys
+for i in json.load(sys.stdin) or []:
+    d={k.lower(): v for k, v in i.items()}
+    if str(d.get("type","")).lower()=="v4":
+        print(d.get("address","")); break')
+    dom=${SLIPGATE_DOMAIN:-<your SlipGate domain>}
+    say "  SlipGate on, so the BackPack panel is at https://$APP.fly.dev:8443/<path>/ (not on 443)."
+    say "  SlipGate DNS records:   A ns.$dom -> $ip   |   A ${SLIPGATE_NAIVE_DOMAIN:-$dom} -> $ip"
+    say "                          NS t ts s ss v vs r rs .$dom -> ns.$dom"
+    say "  SlipGate client configs: fly logs -a $APP  (lines after '[slipgate] Client configs')"
+    if [ -n "${GITHUB_OUTPUT:-}" ]; then { echo "slipgate=yes"; echo "ip=$ip"; echo "app=$APP"; } >>"$GITHUB_OUTPUT"; fi
 fi
 say "  Panel path     : in the logs, the line '[panel] web panel on port ... under /<path>/'"
 say "  Logs           : fly logs -a $APP"

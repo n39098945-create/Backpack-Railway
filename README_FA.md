@@ -618,9 +618,9 @@ fly machine list                                     # باید دقیقاً ی�
 
 ---
 
-## SlipGate (۱۰ تونل، اپ جدا)
+## SlipGate (۱۰ تونل، در همان app)
 
-[SlipGate](https://github.com/anonvector/slipgate) (DNSTT، Slipstream، VayDNS، Soar، NaiveProxy) را می‌توان کنار این پروژه به شکل یک **اپ جدا روی Fly.io** بالا آورد. از BackPack و سرور ایران استفاده نمی‌کند و چیزی از راهنمای بالا عوض نمی‌شود. روی Railway اجرا نمی‌شود، چون ورودی عمومی UDP ندارد. راهنمای کامل: [`slipgate/README.md`](slipgate/README.md).
+[SlipGate](https://github.com/anonvector/slipgate) (DNSTT، Slipstream، VayDNS، Soar، NaiveProxy) داخل **همان app در Fly.io** اجرا می‌شود، ولی اتصال‌هایش جداست و از تونل BackPack و سرور ایران رد نمی‌شود. در **Deploy to Fly.io** کادر `slipgate` را `yes` بگذارید و `slipgate_domain` را بنویسید. پنل BackPack در این حالت روی پورت `8443` است. روی Railway اجرا نمی‌شود. راهنمای کامل: [`slipgate/README.md`](slipgate/README.md).
 
 ---
 

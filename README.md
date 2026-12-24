@@ -530,9 +530,9 @@ fly machine list                                     # must show exactly ONE mac
 
 ---
 
-## SlipGate (ten tunnels, separate app)
+## SlipGate (ten tunnels, same app)
 
-[SlipGate](https://github.com/anonvector/slipgate) (DNSTT, Slipstream, VayDNS, Soar, NaiveProxy) can run next to this project as its **own Fly.io app**. It does not use BackPack or an Iran server, and nothing above changes. It does not run on Railway, which has no public UDP. Guide (Persian): [`slipgate/README.md`](slipgate/README.md).
+[SlipGate](https://github.com/anonvector/slipgate) (DNSTT, Slipstream, VayDNS, Soar, NaiveProxy) can run in the **same Fly.io app** as this project, with its own, separate connections: it does not go through the BackPack tunnel or the Iran server. Run **Deploy to Fly.io** with `slipgate` = `yes` and your `slipgate_domain`. The BackPack panel then moves to port `8443`. It does not run on Railway, which has no public UDP. Guide (Persian): [`slipgate/README.md`](slipgate/README.md).
 
 ---
 

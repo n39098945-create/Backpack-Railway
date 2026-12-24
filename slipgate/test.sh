@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
 # Real test from outside Fly.io: every tunnel, straight to the app's IPv4 (no domain delegation
 # needed), with a web request through it. Prints no secret (Actions logs can be public).
-#   test.sh <ip> <app> <domain>
+#   test.sh <ip> <app> [domain]     (domain and disabled tunnels default to what the app runs with)
 # Clients on PATH: dnstt-client, vaydns-client, slipstream-client, soarfwd, sshpass.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 # CI installs the tool only as `flyctl`; some computers only have `fly`.
 FLY=$(command -v flyctl || command -v fly) || { echo "ERROR: flyctl is not installed" >&2; exit 1; }
 fly() { "$FLY" "$@"; }
-IP=$1 APP=$2 DOMAIN=$3
-NAIVE_DOMAIN=${SLIPGATE_NAIVE_DOMAIN:-$DOMAIN}
+IP=$1 APP=$2 DOMAIN=${3:-}
 DNS_PORT=${SLIPGATE_TEST_DNS_PORT:-53}
 # What is fetched through the tunnels (overridable for a test without internet access).
 URL=${SLIPGATE_TEST_URL:-https://api.ipify.org}
@@ -20,7 +19,7 @@ fail() { echo "FAIL: $*"; exit 1; }
 read_file() { fly ssh console --app "$APP" -C "cat $1" 2>/dev/null | tr -d '\r' | grep -v '^Connecting' | tail -n 1; }
 
 for _ in $(seq 1 10); do
-    PUB=$(read_file /data/server.pub); SOAR_PUB=$(read_file /data/soar.pub); CREDS=$(read_file /data/creds)
+    PUB=$(read_file /etc/x-ui/slipgate/server.pub); SOAR_PUB=$(read_file /etc/x-ui/slipgate/soar.pub); CREDS=$(read_file /etc/x-ui/slipgate/creds)
     [[ $PUB =~ ^[0-9a-f]{64}$ && $SOAR_PUB == *= && $CREDS == *:* ]] && break
     sleep 6
 done
@@ -29,6 +28,12 @@ echo "::add-mask::${CREDS#*:}"
 echo "::add-mask::$CREDS"
 USER_NAME=${CREDS%%:*}
 PASS=${CREDS#*:}
+
+DOMAIN=${DOMAIN:-$(read_file /etc/x-ui/slipgate/domain)}
+NAIVE_DOMAIN=${SLIPGATE_NAIVE_DOMAIN:-$(read_file /etc/x-ui/slipgate/naive_domain)}
+SLIPGATE_DISABLE=${SLIPGATE_DISABLE:-$(read_file /etc/x-ui/slipgate/disable)}
+[ -n "$DOMAIN" ] || fail "could not read the domain from the machine"
+NAIVE_DOMAIN=${NAIVE_DOMAIN:-$DOMAIN}
 
 work=$(mktemp -d)
 pids=()

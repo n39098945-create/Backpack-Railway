@@ -15,7 +15,37 @@ RUN set -eux; \
     done; \
     cp -L "/lib/$M/$LD" "/out$LD_DIR/$LD"
 
-# Stage 2 - the image that runs.
+# SlipGate (optional, Fly.io only: its DNS tunnels need UDP 53). https://github.com/anonvector/slipgate
+# (AGPL-3.0). Its programs need a Debian userland (slipstream-server: glibc and OpenSSL 3), so it is
+# built as one here and runs chrooted in /opt/slipgate, in the same container and app as BackPack.
+FROM debian:bookworm-slim AS slipgate
+
+ARG SLIPGATE_VERSION=v1.6.8
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl openssl openssh-server libssl3 \
+    && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* \
+    && useradd -r -M -U -s /usr/sbin/nologin sgrun \
+    && mkdir -p /data \
+    && { [ "$(dpkg --print-architecture)" = amd64 ] || exit 0; } \
+    && B="https://github.com/anonvector/slipgate/releases/download/${SLIPGATE_VERSION}" \
+    && cd /usr/local/bin \
+    && for f in slipgate dnstt-server vaydns-server slipstream-server caddy-naive; do \
+           curl -fsSL -o "$f" "$B/$f-linux-amd64" || exit 1; \
+       done \
+    && printf '%s  %s\n' \
+           fa92109a566b62d31e1af17984281abc6b30e16af42d06fef472e9badf936fc5 slipgate \
+           c5e627b03e1e79329450833adcd52cf907d8102fd9d2498a2ffbdee1d69ff02f dnstt-server \
+           9a6efbd0764ea1f9da199b1b16eb6f536c2a53700d4d5255bd8ea20203737b7e vaydns-server \
+           d0254a986e7841cc1555fec459db6df562dd24c1186af6656c20a4a90d9e11ef slipstream-server \
+           88099ffd284666727b1d3e8224320e9190e1171932f9c3a5e871dc2f67380fef caddy-naive \
+           | sha256sum -c - \
+    && chmod 0755 slipgate dnstt-server vaydns-server slipstream-server caddy-naive
+
+COPY slipgate/entrypoint.sh /entrypoint.sh
+RUN chmod 0755 /entrypoint.sh
+
+# The image that runs.
 FROM ghcr.io/mhsanaei/3x-ui:latest
 
 # The base image brings the Sanaei panel (3x-ui). The Rebecca node is added below, and the
@@ -30,7 +60,7 @@ FROM ghcr.io/mhsanaei/3x-ui:latest
 # Connection Test needs the real ones of: the GRE row runs `ip link add ... type gre key N`, the
 # L3 rows (xDi, SNI) run `tc qdisc replace` and set the queue length, and the path checks use
 # `ss` and `ping -M do`. They only matter where the host grants CAP_NET_ADMIN and /dev/net/tun.
-RUN apk add --no-cache supervisor bash curl gawk xz iproute2 iproute2-tc iproute2-ss iputils-ping \
+RUN apk add --no-cache supervisor bash curl gawk xz iproute2 iproute2-tc iproute2-ss iputils-ping iptables ip6tables iptables-legacy \
     && mkdir -p /etc/supervisor/conf.d /etc/supervisor/custom.d /etc/supervisor/panel.d /etc/systemd/system /etc/backpack /var/log \
     # BackPack calls sudo; there is nobody to elevate to in a container
     && printf '#!/bin/bash\nexec "$@"\n' > /usr/bin/sudo && chmod +x /usr/bin/sudo \
@@ -108,6 +138,9 @@ RUN set -eux; \
     python3 -c 'import json, re, ssl, subprocess'; \
     cd /; rm -rf /tmp/rebecca
 
+COPY --from=slipgate / /opt/slipgate
+COPY slipgate/start.sh /usr/local/bin/slipgate-start.sh
+COPY slipgate/panel-slipgate.conf /usr/local/share/backpack-railway/
 COPY fake_systemctl.sh /usr/bin/systemctl
 COPY fake_journalctl.sh /usr/bin/journalctl
 COPY apply-link.sh /usr/local/bin/apply-link.sh
@@ -124,7 +157,7 @@ COPY entrypoint.sh /entrypoint.sh
 # fake_systemctl.sh calls a bare `supervisorctl`, which only finds its socket through a
 # config in one of its default locations - point /etc/supervisord.conf at ours.
 RUN chmod +x /usr/bin/systemctl /usr/bin/journalctl /usr/local/bin/apply-link.sh /usr/local/bin/conn-test.sh \
-             /usr/local/bin/panel-config.sh /usr/local/bin/rebecca-node.py /usr/local/bin/rebecca-node /entrypoint.sh \
+             /usr/local/bin/panel-config.sh /usr/local/bin/rebecca-node.py /usr/local/bin/rebecca-node /usr/local/bin/slipgate-start.sh /entrypoint.sh \
     && ln -sf /etc/supervisor/conf.d/supervisord.conf /etc/supervisord.conf
 
 # Ports for the platform: 2053 = 3x-ui panel (not used by the Rebecca node), 7777 = BackPack web panel

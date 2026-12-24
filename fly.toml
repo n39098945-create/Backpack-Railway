@@ -39,6 +39,8 @@ swap_size_mb = 512
 [[restart]]
   policy = "always"
 
+# With SlipGate on (SLIPGATE_DOMAIN), fly-deploy.sh replaces the section below: the panel moves to
+# port 8443, and UDP 53 and TCP 443 / 80 go to SlipGate (which also needs a dedicated IPv4).
 # The public address shows the BackPack web panel, which answers only under a secret path (printed in the logs).
 # 3x-ui (port 2053) is deliberately not public; reach it with:  fly proxy 2053:2053
 # (to publish it instead, change internal_port to 2053).

@@ -35,6 +35,12 @@ else
     cd /app && ./x-ui setting -port 2053
 fi
 
+# SlipGate: runs next to BackPack, on its own ports, when a domain is set for it (Fly.io only).
+if [ -n "${SLIPGATE_DOMAIN:-}" ]; then
+    cp /usr/local/share/backpack-railway/panel-slipgate.conf /etc/supervisor/panel.d/
+    echo "SLIPGATE_DOMAIN is set - SlipGate tunnels run next to BackPack."
+fi
+
 # BackPack's protocol helpers (installed while the image was built): say in the log, with
 # one line each, which ones are there and run. Only a report: the build already refuses an image whose
 # helpers are missing, so this never stops the container.
