@@ -140,6 +140,7 @@ RUN set -eux; \
 
 COPY --from=slipgate / /opt/slipgate
 COPY slipgate/start.sh /usr/local/bin/slipgate-start.sh
+COPY --chmod=0755 slipgate/links.sh /usr/local/bin/slipgate-links
 COPY slipgate/panel-slipgate.conf /usr/local/share/backpack-railway/
 COPY fake_systemctl.sh /usr/bin/systemctl
 COPY fake_journalctl.sh /usr/bin/journalctl

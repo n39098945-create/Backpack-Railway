@@ -73,6 +73,25 @@ web() {
     echo "      answer ${out:0:40}, 200000 bytes downloaded"
 }
 
+# dns_over_tcp <local port>: asks for the address of example.com, three tries.
+dns_over_tcp() {
+    python3 - "$1" <<'PY'
+import socket, struct, sys, time
+query = struct.pack(">HHHHHH", 0x1234, 0x0100, 1, 0, 0, 0) + b"\x07example\x03com\x00" + struct.pack(">HH", 1, 1)
+for attempt in range(3):
+    try:
+        with socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=90) as s:
+            s.sendall(struct.pack(">H", len(query)) + query)
+            data = s.recv(512)
+            if len(data) > 4 and data[2:4] == b"\x12\x34":
+                sys.exit(0)
+    except OSError as error:
+        print("dns:", error, file=sys.stderr)
+    time.sleep(5)
+sys.exit(1)
+PY
+}
+
 # client <tag> <resolver>: local port 7000 leads into the tunnel.
 client() {
     local tag=$1 r=$2 d
@@ -120,7 +139,13 @@ one() {
                 sleep 5
             done
             [ -n "$ip" ] || return 1
-            echo "      exit address $ip" ;;
+            echo "      exit address $ip"
+            # The phone app looks names up with DNS over TCP through the same tunnel.
+            soarfwd -zone "r.$DOMAIN" -pubkey "$SOAR_PUB" -resolver "$2" -target 8.8.8.8:53 -listen 127.0.0.1:7001 >>"$work/client.log" 2>&1 &
+            pids+=($!)
+            sleep 3
+            dns_over_tcp 7001 2>>"$work/curl.log" || { echo "      DNS over TCP does not pass"; return 1; }
+            echo "      DNS over TCP answered" ;;
         dnstt-ssh|slipstream-ssh|vaydns-ssh|soar-ssh)
             client "$tag" "$2"
             ssh_web -p 7000 "$USER_NAME@127.0.0.1" || return 1 ;;

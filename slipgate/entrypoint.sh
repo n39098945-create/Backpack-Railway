@@ -111,7 +111,7 @@ while read -r tag sub port; do
             if [ "$backend" = ssh ]; then
                 commands+=("$UNPRIV slipgate soar serve --listen 127.0.0.1:$port --zone $d --key-file $DATA/soar.key --backend $target")
             else
-                commands+=("$UNPRIV slipgate soar serve --listen 127.0.0.1:$port --zone $d --key-file $DATA/soar.key --allow-ports 80,443")
+                commands+=("$UNPRIV slipgate soar serve --listen 127.0.0.1:$port --zone $d --key-file $DATA/soar.key --allow-ports 53,80,443")
             fi ;;
     esac
     tunnels+=("{\"tag\": \"$tag\", \"transport\": \"$transport\", \"backend\": \"$backend\", \"domain\": \"$d\", \"port\": $port, \"enabled\": true, $extra}")
@@ -231,7 +231,8 @@ echo "${SLIPGATE_DISABLE:-}" > "$DATA/disable"
 say "DNS records:"
 [ -z "$records" ] || { say "  A   ns.$DOMAIN -> this app's dedicated IPv4"; for sub in $records; do say "  NS  $sub.$DOMAIN -> ns.$DOMAIN"; done; }
 [ -z "$naive" ] || say "  A   $NAIVE_DOMAIN -> this app's dedicated IPv4   (NaiveProxy)"
-say "Client configs (they contain the password):"
+# The links are kept in a file (command: slipgate-links) and printed once everything is up, one
+# by one: printed in a single burst at the start, the first ones are lost from the platform's log.
 # SlipGate fills the SSH host with the machine's private IP; our sshd listens on $SSH_IP only.
 slipgate users configs </dev/null 2>&1 | while IFS= read -r line; do
     if [[ $line =~ slipnet://([A-Za-z0-9+/=_-]+) ]]; then
@@ -239,7 +240,21 @@ slipgate users configs </dev/null 2>&1 | while IFS= read -r line; do
         line="  slipnet://$(printf '%s' "$decoded" | awk -F'|' -v OFS='|' -v ip="$SSH_IP" '$3 ~ /-ssh$/ {$20=ip} {print}' | tr -d '\n' | base64 -w0)"
     fi
     printf '%s\n' "$line"
-done || say "WARNING: could not print the client configs."
+done > "$DATA/links.txt" || say "WARNING: could not make the client configs."
+# SlipGate lists some links twice: keep one of each, under its name.
+awk '/slipnet:\/\// { if (!seen[$0]++) { if (name != "") print name; print } name = ""; next }
+     /^ *\[/ { name = $0; next }
+     NF' "$DATA/links.txt" > "$DATA/links.tmp" && mv "$DATA/links.tmp" "$DATA/links.txt"
+chmod 600 "$DATA/links.txt"
+print_links() {
+    sleep 30
+    say "Client configs (they contain the password). Show them again with: slipgate-links"
+    while IFS= read -r line; do
+        printf '%s\n' "$line"
+        sleep 1
+    done < "$DATA/links.txt"
+    say "End of client configs: $(grep -c 'slipnet://' "$DATA/links.txt") links."
+}
 
 declare -A names
 for c in "${commands[@]}"; do
@@ -247,6 +262,8 @@ for c in "${commands[@]}"; do
     $c &
     names[$!]=${c#"$UNPRIV "}
 done
+print_links &
+disown  # not one of the services watched below
 # If any of them stops, stop the container so the platform restarts it.
 status=0
 trap 'kill $(jobs -p) 2>/dev/null || true' EXIT

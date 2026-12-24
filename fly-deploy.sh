@@ -330,7 +330,8 @@ for i in json.load(sys.stdin) or []:
     say "  SlipGate on, so the BackPack panel is at https://$APP.fly.dev:8443/<path>/ (not on 443)."
     say "  SlipGate DNS records:   A ns.$dom -> $ip   |   A ${SLIPGATE_NAIVE_DOMAIN:-$dom} -> $ip"
     say "                          NS t ts s ss v vs r rs .$dom -> ns.$dom"
-    say "  SlipGate client configs: fly logs -a $APP  (lines after '[slipgate] Client configs')"
+    say "  SlipGate client configs: fly logs -a $APP  (lines after '[slipgate] Client configs'),"
+    say "                          or all at once: fly ssh console -a $APP -C slipgate-links"
     if [ -n "${GITHUB_OUTPUT:-}" ]; then { echo "slipgate=yes"; echo "ip=$ip"; echo "app=$APP"; } >>"$GITHUB_OUTPUT"; fi
 fi
 say "  Panel path     : in the logs, the line '[panel] web panel on port ... under /<path>/'"

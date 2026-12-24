@@ -111,11 +111,21 @@ fly logs -a backpack-<github-username>
 
 <div dir="rtl">
 
-خط‌های بعد از `[slipgate] Client configs` را ببینید و لینک را در SlipNet وارد کنید.
+حدود ۳۰ ثانیه بعد از شروع، لینک‌های هر ۱۰ تونل (و دو لینک اضافهٔ NoizDNS) بعد از خط `[slipgate] Client configs` یکی‌یکی چاپ می‌شوند و آخرش `End of client configs` می‌آید. لینک را در SlipNet وارد کنید.
+
+برای دیدن دوبارهٔ همهٔ لینک‌ها:
+
+</div>
+
+```bash
+fly ssh console -a backpack-<github-username> -C slipgate-links
+```
+
+<div dir="rtl">
 
 **لینک رمز دارد.** آن را فقط به کاربران خودتان بدهید.
 
-**دربارهٔ `soar-direct`:** این تونل در خود SlipGate رمز ندارد. هر کسی که دامنه و کلید عمومی آن را داشته باشد می‌تواند از آن استفاده کند (فقط پورت‌های 80 و 443). اگر لازمش ندارید، در `disable` بنویسید `soar-direct`.
+**دربارهٔ `soar-direct`:** این تونل در خود SlipGate رمز ندارد. هر کسی که دامنه و کلید عمومی آن را داشته باشد می‌تواند از آن استفاده کند (فقط پورت‌های 53، 80 و 443؛ پورت 53 برای DNS اپ SlipNet لازم است). اگر لازمش ندارید، در `disable` بنویسید `soar-direct`.
 
 <a id="متغیرها"></a>
 
