@@ -1,0 +1,129 @@
+name: Deploy to Railway
+
+# Run it from the Actions tab: "Deploy to Railway" -> "Run workflow".
+# Set the secret RAILWAY_API_TOKEN first (Settings -> Secrets and variables -> Actions); the guide
+# RAILWAY_FA.md explains every step. The work is done by railway-deploy.sh.
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_name:
+        description: "Railway project (empty = variable RAILWAY_PROJECT, else backpack-<your GitHub name>)"
+        type: string
+        required: false
+      service_name:
+        description: "Service name (empty = variable RAILWAY_SERVICE, else backpack)"
+        type: string
+        required: false
+      workspace:
+        description: "Only to create a project when you have several workspaces (empty = variable RAILWAY_WORKSPACE)"
+        type: string
+        required: false
+      xray_panel:
+        description: "What runs next to the tunnel (default = keep; new service: sanaei)"
+        type: choice
+        default: default
+        options: [default, sanaei, rebecca]
+      domain_port:
+        description: "Port the public domain shows: 7777 BackPack panel, 2053 3x-ui (default = keep; new: 7777)"
+        type: choice
+        default: default
+        options: [default, "7777", "2053"]
+      backpack_webui:
+        description: "BackPack web panel on/off"
+        type: choice
+        default: default
+        options: [default, "true", "false"]
+      backpack_monitor:
+        description: "BackPack watchdog and Telegram bot on/off"
+        type: choice
+        default: default
+        options: [default, "true", "false"]
+      tunnel_link:
+        description: "Setup Link backpack://... (empty = secret TUNNEL_LINK)"
+        type: string
+        required: false
+      test_link:
+        description: "Connection Test link (empty = secret TEST_LINK)"
+        type: string
+        required: false
+      panel_password:
+        description: "BackPack panel password (empty = secret PANEL_PASSWORD)"
+        type: string
+        required: false
+      panel_port:
+        description: "BackPack panel port (empty = 7777)"
+        type: string
+        required: false
+      rebecca_node_port:
+        description: "Rebecca only: node port (empty = 62050)"
+        type: string
+        required: false
+      rebecca_node_public:
+        description: "Rebecca only: panel connects to the node directly (TCP Proxy)"
+        type: choice
+        default: default
+        options: [default, "true", "false"]
+      rebecca_node_to_master:
+        description: "Rebecca only: print the node certificate in the log"
+        type: choice
+        default: default
+        options: [default, "true", "false"]
+      rebecca_node_bundle:
+        description: "Rebecca only: node install bundle (empty = secret REBECCA_NODE_BUNDLE)"
+        type: string
+        required: false
+      rebecca_control_bootstrap:
+        description: "Rebecca only: bootstrap file (empty = secret REBECCA_CONTROL_BOOTSTRAP)"
+        type: string
+        required: false
+  push:
+    branches: [main, master]
+
+concurrency:
+  group: railway-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # A push only deploys when the repository variable RAILWAY_AUTODEPLOY is "true".
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.RAILWAY_AUTODEPLOY == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Railway CLI
+        run: npm install -g @railway/cli@5.91.2
+
+      # Values typed into the form are hidden in the logs before any step can print them.
+      - name: Hide secret values
+        run: |
+          jq -r '.inputs // {} | [.tunnel_link, .test_link, .panel_password, .rebecca_node_bundle, .rebecca_control_bootstrap] | .[] | select(. != null and . != "")' "$GITHUB_EVENT_PATH" |
+          while IFS= read -r value; do
+              echo "::add-mask::${value//'%'/%25}"
+          done
+
+      - name: Deploy
+        run: bash railway-deploy.sh
+        env:
+          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
+          RAILWAY_PROJECT: ${{ inputs.project_name || vars.RAILWAY_PROJECT }}
+          RAILWAY_SERVICE: ${{ inputs.service_name || vars.RAILWAY_SERVICE }}
+          RAILWAY_WORKSPACE: ${{ inputs.workspace || vars.RAILWAY_WORKSPACE }}
+          XRAY_PANEL: ${{ inputs.xray_panel != 'default' && inputs.xray_panel || vars.XRAY_PANEL }}
+          DOMAIN_PORT: ${{ inputs.domain_port != 'default' && inputs.domain_port || vars.DOMAIN_PORT }}
+          BACKPACK_WEBUI: ${{ inputs.backpack_webui != 'default' && inputs.backpack_webui || vars.BACKPACK_WEBUI }}
+          BACKPACK_MONITOR: ${{ inputs.backpack_monitor != 'default' && inputs.backpack_monitor || vars.BACKPACK_MONITOR }}
+          TUNNEL_LINK: ${{ inputs.tunnel_link || secrets.TUNNEL_LINK }}
+          TEST_LINK: ${{ inputs.test_link || secrets.TEST_LINK }}
+          PANEL_PASSWORD: ${{ inputs.panel_password || secrets.PANEL_PASSWORD }}
+          PANEL_PORT: ${{ inputs.panel_port || vars.PANEL_PORT }}
+          REBECCA_NODE_PORT: ${{ inputs.rebecca_node_port || vars.REBECCA_NODE_PORT }}
+          REBECCA_NODE_PUBLIC: ${{ inputs.rebecca_node_public != 'default' && inputs.rebecca_node_public || vars.REBECCA_NODE_PUBLIC }}
+          REBECCA_NODE_TO_MASTER: ${{ inputs.rebecca_node_to_master != 'default' && inputs.rebecca_node_to_master || vars.REBECCA_NODE_TO_MASTER }}
+          REBECCA_NODE_BUNDLE: ${{ inputs.rebecca_node_bundle || secrets.REBECCA_NODE_BUNDLE }}
+          REBECCA_CONTROL_BOOTSTRAP: ${{ inputs.rebecca_control_bootstrap || secrets.REBECCA_CONTROL_BOOTSTRAP }}

@@ -5,4 +5,5 @@
 fly.toml
 fly.deploy.toml
 fly-deploy.sh
+railway-deploy.sh
 .github

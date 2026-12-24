@@ -24,11 +24,10 @@ ARG SLIPGATE_VERSION=v1.6.8
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl openssl openssh-server libssl3 \
-    && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* \
     && useradd -r -M -U -s /usr/sbin/nologin sgrun \
     && mkdir -p /data \
-    && { [ "$(dpkg --print-architecture)" = amd64 ] || exit 0; } \
-    && B="https://github.com/anonvector/slipgate/releases/download/${SLIPGATE_VERSION}" \
+    && if [ "$(dpkg --print-architecture)" = amd64 ]; then \
+       B="https://github.com/anonvector/slipgate/releases/download/${SLIPGATE_VERSION}" \
     && cd /usr/local/bin \
     && for f in slipgate dnstt-server vaydns-server slipstream-server caddy-naive; do \
            curl -fsSL -o "$f" "$B/$f-linux-amd64" || exit 1; \
@@ -40,7 +39,12 @@ RUN apt-get update \
            d0254a986e7841cc1555fec459db6df562dd24c1186af6656c20a4a90d9e11ef slipstream-server \
            88099ffd284666727b1d3e8224320e9190e1171932f9c3a5e871dc2f67380fef caddy-naive \
            | sha256sum -c - \
-    && chmod 0755 slipgate dnstt-server vaydns-server slipstream-server caddy-naive
+    && chmod 0755 slipgate dnstt-server vaydns-server slipstream-server caddy-naive; \
+    fi \
+    # Only what runs is kept: no download tool, package lists, manuals or translations
+    && apt-get purge -y --auto-remove curl \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/apt /etc/ssh/ssh_host_* \
+              /usr/share/doc/* /usr/share/man/* /usr/share/info/* /usr/share/locale/*
 
 COPY slipgate/entrypoint.sh /entrypoint.sh
 RUN chmod 0755 /entrypoint.sh

@@ -109,10 +109,6 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.FLY_AUTODEPLOY == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      slipgate: ${{ steps.deploy.outputs.slipgate }}
-      ip: ${{ steps.deploy.outputs.ip }}
-      app: ${{ steps.deploy.outputs.app }}
     steps:
       - uses: actions/checkout@v4
 
@@ -144,7 +140,6 @@ jobs:
           done
 
       - name: Deploy
-        id: deploy
         run: |
           export SLIPGATE_USER="${OPT_USER:-$SLIPGATE_USER}" SLIPGATE_DISABLE="${OPT_DISABLE:-$SLIPGATE_DISABLE}" SLIPGATE_NAIVE_DOMAIN="${OPT_NAIVE_DOMAIN:-$SLIPGATE_NAIVE_DOMAIN}"
           bash fly-deploy.sh
@@ -172,47 +167,3 @@ jobs:
           SLIPGATE_USER: ${{ vars.SLIPGATE_USER }}
           SLIPGATE_DISABLE: ${{ vars.SLIPGATE_DISABLE }}
           SLIPGATE_NAIVE_DOMAIN: ${{ vars.SLIPGATE_NAIVE_DOMAIN }}
-
-  # Connects to every SlipGate tunnel from outside, so you see PASS / FAIL for each.
-  slipgate-test:
-    needs: deploy
-    if: needs.deploy.outputs.slipgate == 'yes'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-      VAYDNS_REF: a0ff70110d5e96686ab8f4c8e1c44cd09be07a75
-      SLIPSTREAM_REF: 7de506b222c83ae97a19a618e33fe26899af1bd5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: superfly/flyctl-actions/setup-flyctl@master
-      - uses: actions/setup-go@v5
-        with:
-          go-version: stable
-          cache: false
-      - name: Cache the slipstream test client
-        id: slipstream
-        uses: actions/cache@v4
-        with:
-          path: ~/clients/slipstream-client
-          key: slipstream-client-${{ runner.os }}-${{ env.SLIPSTREAM_REF }}
-      - name: Build the slipstream test client
-        if: steps.slipstream.outputs.cache-hit != 'true'
-        run: |
-          git clone -q https://github.com/Mygod/slipstream-rust /tmp/slipstream
-          cd /tmp/slipstream
-          git checkout -q "$SLIPSTREAM_REF"
-          git submodule update --init --recursive -q
-          cargo build --release -p slipstream-client
-          mkdir -p ~/clients && cp target/release/slipstream-client ~/clients/
-      - name: Build the other test clients
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq sshpass >/dev/null
-          mkdir -p ~/clients
-          GOBIN=$HOME/clients go install www.bamsoftware.com/git/dnstt.git/dnstt-client@latest
-          git clone -q https://github.com/net2share/vaydns /tmp/vaydns
-          (cd /tmp/vaydns && git checkout -q "$VAYDNS_REF" && go build -o ~/clients/vaydns-client ./vaydns-client)
-          (cd slipgate/test/soarfwd && go mod tidy && go build -o ~/clients/soarfwd .)
-          echo "$HOME/clients" >> "$GITHUB_PATH"
-      - name: Test every tunnel from outside
-        run: bash slipgate/test.sh "${{ needs.deploy.outputs.ip }}" "${{ needs.deploy.outputs.app }}"

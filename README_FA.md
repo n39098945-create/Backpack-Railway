@@ -6,6 +6,8 @@
 
 تونل **BackPack** را همراه Xray روی **Railway** یا **Fly.io** بالا بیاور؛ به انتخاب خودت با پنل **ثنایی / 3x-ui** داخل همان کانتینر، یا به شکل **نود ربکا** که از پنل ربکای خودت (مثلاً روی سرور ایران) مدیریتش می‌کنی. پروژه را **Fork** کن، Fork خودت را دیپلوی کن، لینک راه‌اندازی تونل را در یک متغیر بگذار. تمام.
 
+روی Fly.io می‌توانی در همان app، ده تونل **[SlipGate](#slipgate)** را هم با اتصال‌های جدا روشن کنی.
+
 > Based on BackPack by Amin Mohammadi (AminMGMT)
 > https://github.com/AminMGMT/BackPack
 
@@ -16,6 +18,7 @@
 | **Railway** | بدون تنظیم اضافه کار می‌کند | [نصب در ۵ قدم](#نصب-در-۵-قدم) |
 | **Fly.io** | با GitHub Action یا `fly-deploy.sh` همین مخزن کار می‌کند | [Fly.io](#flyio) |
 | **Blitz.cloud** | طبق قوانینش مجاز نیست | [Blitz.cloud](#blitzcloud) |
+| **SlipGate** (اختیاری) | فقط Fly.io | [SlipGate](#slipgate) |
 
 ## فهرست
 
@@ -29,6 +32,7 @@
 - [ماندگاری داده‌ها](#ماندگاری-دادهها)
 - [هزینه‌ها](#هزینهها)
 - [Fly.io و Blitz.cloud](#flyio-و-blitzcloud)
+- [SlipGate](#slipgate)
 - [امنیت](#امنیت)
 - [عیب‌یابی](#عیبیابی)
 - [جزئیات فنی](#جزئیات-فنی)
@@ -49,6 +53,8 @@ BackPack یک تونل بین **سرور ایران** و **سرور خارج** �
 | پنل وب BackPack | وضعیت و لاگ تونل، پورت `7777`، فقط زیر یک مسیر محرمانه |
 | watchdog BackPack | تونلی که قطع شود را دوباره بالا می‌آورد |
 
+با روشن کردن [SlipGate](#slipgate) (فقط Fly.io)، تونل‌های آن هم کنار این‌ها اجرا می‌شوند. آن‌ها از BackPack و سرور ایران رد نمی‌شوند:
+
 </div>
 
 ```text
@@ -57,6 +63,9 @@ BackPack یک تونل بین **سرور ایران** و **سرور خارج** �
                ║  BackPack tunnel — the container (Railway / Fly.io) dials OUT to Iran
                ▼
  Container ─▶ 127.0.0.1:<port> ─▶ Xray inbound (made in 3x-ui, or in your Rebecca panel)
+
+ SlipGate (optional, Fly.io), a separate path:
+ User (SlipNet) ─▶ app IPv4 :53/udp or :443 ─▶ SlipGate ─▶ Internet
 ```
 
 <div dir="rtl">
@@ -64,6 +73,8 @@ BackPack یک تونل بین **سرور ایران** و **سرور خارج** �
 ---
 
 ## نصب در ۵ قدم
+
+> **راه خودکار:** ورک‌فلوی *Deploy to Railway* همهٔ قدم‌های ۳ تا ۵ را خودش انجام می‌دهد: [RAILWAY_FA.md](RAILWAY_FA.md). قدم‌های زیر راه دستی است.
 
 > این مسیر Railway است. برای Fly.io به‌جای آن [Fly.io](#flyio) را دنبال کن.
 
@@ -219,6 +230,18 @@ BackPack را هم هر بار که build شود، آخرین ریلیز رسم�
 | `PANEL_PORT` | نه | `7777` | پورت پنل BackPack. Target Port دامنهٔ Railway (یا `internal_port` در `fly.toml`) باید همین باشد |
 | `BACKPACK_WEBUI` | نه | `true` | `false` یعنی پنل وب BackPack اجرا نشود (حدود ۲۵ مگابایت رم؛ روی `PANEL_PORT` چیزی گوش نمی‌دهد، پس دامنه را روی `2053` بگذار). [هزینه‌ها](#هزینهها) |
 | `BACKPACK_MONITOR` | نه | `true` | `false` یعنی watchdog، هشدارها و بات تلگرام BackPack اجرا نشود (حدود ۲۵ مگابایت رم). تونلی که پروسه‌اش بمیرد را supervisord همچنان دوباره بالا می‌آورد. [هزینه‌ها](#هزینهها) |
+
+**متغیرهای SlipGate** (فقط Fly.io؛ توضیح در بخش [SlipGate](#slipgate)):
+
+| متغیر | الزامی؟ | پیش‌فرض | توضیح |
+|---|---|---|---|
+| `SLIPGATE` | برای روشن کردن | همان وضعیت قبلی app | `yes` یا `no` |
+| `SLIPGATE_DOMAIN` | توصیه می‌شود | بار اول `example.com` (فقط تست) | دامنهٔ خودت |
+| `SLIPGATE_PASSWORD` | نه | خودکار، روی Volume | ۸ تا ۶۴ کاراکتر از `A-Z a-z 0-9 . _ @ -` |
+| `SLIPGATE_USER` | نه | `user1` | حروف کوچک، عدد، `_` و `-`؛ با حرف شروع شود |
+| `SLIPGATE_DISABLE` | نه | خالی | تونل‌های خاموش، مثلاً `soar-direct,naive` |
+| `SLIPGATE_NAIVE_DOMAIN` | نه | همان دامنه | دامنهٔ NaiveProxy |
+
 
 - مقدار نامعتبر `PANEL_*` نادیده گرفته می‌شود و دلیلش در لاگ می‌آید.
 - مسیر پنل یک بار ساخته و روی Volume ذخیره می‌شود، پس آدرس ثابت می‌ماند (بدون Volume با هر شروع عوض می‌شود) و با هر شروع در لاگ نشان داده می‌شود. اگر `PANEL_PASSWORD` را نگذاری، **با هر دیپلوی یا ری‌استارت رمز تازه‌ای** ساخته و در لاگ (در Fly.io: `fly logs`) بین دو خط `=====` چاپ می‌شود.
@@ -493,6 +516,7 @@ timeout 5 bash -c '</dev/tcp/xxxx.proxy.rlwy.net/11105' && echo open || echo clo
 | تونل، مسیر و رمز پنل BackPack | سر جایش؛ از `TUNNEL_LINK` و `PANEL_*` ساخته می‌شوند |
 | داده‌های 3x-ui (inboundها، کاربران، رمز ادمین) و فایل‌های نود ربکا (بستهٔ نصب، آخرین تنظیمات) | **پاک می‌شود**، مگر Volume بگذاری |
 | تنظیمات داخل پنل BackPack (2FA، تلگرام) | پاک می‌شود |
+| کلیدها و رمز خودکار SlipGate (فقط Fly.io) | روی Volume (`/etc/x-ui/slipgate`) می‌مانند؛ بدون Volume عوض می‌شوند و لینک‌ها از کار می‌افتند |
 
 برای نگه داشتنشان: روی بوم پروژه در Railway راست‌کلیک کن ← **Volume** (یا `Ctrl+K` و جستجوی Volume)، آن را به سرویس وصل کن و **Mount Path** را `/etc/x-ui` بگذار. برای هر دو حالت همین مسیر است (نود ربکا فایل‌هایش را در `/etc/x-ui/rebecca-node` نگه می‌دارد). فقط همین مسیر پیشنهاد می‌شود؛ Volume روی `/etc/backpack` آزمایش نشده است.
 
@@ -524,6 +548,7 @@ timeout 5 bash -c '</dev/tcp/xxxx.proxy.rlwy.net/11105' && echo open || echo clo
 - **Railway: رم کمتر مصرف کن**، چون رم همان چیزی است که شبانه‌روز پولش را می‌دهی. نود ربکا حدود ۳۰۰ مگابایت از مجموعهٔ 3x-ui کمتر می‌گیرد (`XRAY_PANEL=rebecca`). `BACKPACK_WEBUI=false` و `BACKPACK_MONITOR=false` پنل وب و watchdog را خاموش می‌کنند: هر کدام حدود ۰٫۲۵ دلار در ماه، و در عوض آن پنل و ترمیم حالت «پروسه بالا است ولی وصل نیست» را از دست می‌دهی؛ برای همین بیشتر مردم روشن نگهشان می‌دارند. Replicas را ۱ و Volume را کوچک نگه دار.
 - **Fly.io: اندازهٔ ماشین را انتخاب کن.** پول رمی را می‌دهی که رزرو می‌کنی. `FLY_VM_MEMORY=256` (به‌جای ۵۱۲) حدود ۱٫۵۰ دلار در ماه کم می‌کند و فقط برای نود ربکا است؛ مجموعهٔ 3x-ui به ۵۱۲ نیاز دارد. روی Fly.io آزمایش نشده است: اگر ماشین از کمبود رم ری‌استارت شد، به ۵۱۲ برگرد. regionهای نزدیک Ashburn یا Amsterdam برای compute حدود ۱۰ درصد از Frankfurt ارزان‌ترند، ولی فاصله تا سرور ایران سرعت را عوض می‌کند.
 - **نرخ ترافیک Fly.io برای ایران روشن نیست.** مستندات Fly می‌گوید ترافیک با نرخ regionی که از آن خارج می‌شود حساب می‌شود، صفحهٔ قیمتشان می‌گوید بر اساس مقصد، و هیچ‌کدام خاورمیانه را ننوشته‌اند. پیش از بردن یک سرور پرترافیک، اولین صورت‌حساب را نگاه کن.
+- **SlipGate** به هزینهٔ بالا اضافه می‌کند: IPv4 اختصاصی (حدود ۲ دلار در ماه)، ۵۱۲ مگابایت رم بیشتر (حدود ۳ دلار در ماه) و ترافیک خروجی کاربرانش.
 
 ---
 
@@ -560,10 +585,40 @@ fly tokens create org -o personal -x 8760h
 | `TEST_LINK` | اختیاری: لینک تست اتصال، [آزمایش اتصال](#آزمایش-اتصال) |
 | `PANEL_PASSWORD` | یک رمز قوی |
 | `REBECCA_NODE_BUNDLE` | فقط نود ربکا: [بستهٔ نصب نود](#راهاندازی-نود-ربکا)، کامل |
+| `REBECCA_CONTROL_BOOTSTRAP` | فقط [نود به مستر](#نود-به-مستر-نود-خودش-به-پنل-وصل-می‌شود) |
+| `SLIPGATE_PASSWORD` | اختیاری: رمز [SlipGate](#slipgate) |
 
 **۴.** **Actions ← Deploy to Fly.io ← Run workflow** را بزن. app (با نام `backpack-<نام-GitHub-تو>`) و Volume را می‌سازد، secrets را می‌گذارد، یک ماشین دیپلوی می‌کند و چک می‌کند یکی بماند. آخر لاگ آدرس‌ها را نشان می‌دهد.
 
-کادرهای Run workflow: نام app، region، حافظه، سازمان، `XRAY_PANEL`، `BACKPACK_WEBUI`، `BACKPACK_MONITOR`، و برای نود ربکا `REBECCA_NODE_PORT` و `REBECCA_NODE_TO_MASTER`. کادر خالی یا `default` یعنی مقدار Variable هم‌نام (یا پیش‌فرض). `BACKPACK_WEBUI`، `BACKPACK_MONITOR` و `REBECCA_NODE_PORT` روی app می‌مانند. برای `TUNNEL_LINK`، `TEST_LINK`، `PANEL_PASSWORD`، `REBECCA_NODE_BUNDLE`، `REBECCA_CONTROL_BOOTSTRAP`، `PANEL_PORT` و `REBECCA_NODE_PUBLIC` هم کادر هست. مقدارهای محرمانه در لاگ پنهان می‌شوند، ولی Secrets امن‌تر است. `PANEL_PORT` و `REBECCA_NODE_PUBLIC` را در هر دیپلوی بدهید (یا Variable بگذارید). `REBECCA_NODE_PUBLIC=true` یک IPv4 اختصاصی پولی می‌گیرد. [SlipGate](slipgate/README.md) هم از همین فرم اجرا می‌شود (کادر `slipgate`).
+**همهٔ کادرهای Run workflow** (کادر خالی یا `default` یعنی مقدار Secret یا Variable هم‌نام، وگرنه پیش‌فرض):
+
+| کادر | کارش | پیش‌فرض |
+|---|---|---|
+| `app_name` | نام app در Fly | `backpack-<نام-GitHub>` |
+| `region` | منطقه | `fra` |
+| `xray_panel` | `sanaei` یا `rebecca` | `sanaei` |
+| `memory` | حافظه: 256، 512، 1024، 2048 | `512` (با SlipGate: `1024`) |
+| `org` | سازمان Fly | `personal` |
+| `backpack_webui` | پنل وب BackPack | روشن |
+| `backpack_monitor` | watchdog | روشن |
+| `tunnel_link` | Setup Link | Secret |
+| `test_link` | لینک تست اتصال | Secret |
+| `panel_password` | رمز پنل BackPack | Secret |
+| `panel_port` | پورت پنل BackPack | `7777` |
+| `rebecca_node_port` | پورت نود | `62050` |
+| `rebecca_node_to_master` | چاپ گواهی نود در لاگ | `false` |
+| `rebecca_node_bundle` | بستهٔ نصب نود | Secret |
+| `rebecca_control_bootstrap` | فایل bootstrap | Secret |
+| `rebecca_node_public` | اتصال مستقیم پنل به نود (IPv4 اختصاصی پولی) | `false` |
+| `slipgate` | `yes`، `no` یا `default` | وضعیت قبلی app |
+| `slipgate_domain` | دامنهٔ SlipGate | مقدار قبلی |
+| `slipgate_password` | رمز SlipGate | Secret یا خودکار |
+| `slipgate_options` | `user=` `disable=` `naive_domain=` | خالی |
+
+- مقدارهای محرمانه در لاگ پنهان می‌شوند، ولی Secrets امن‌تر است. لاگ Actions در Fork عمومی را همه می‌بینند.
+- `panel_port` و `rebecca_node_public` را در هر دیپلوی بده (یا Variable بگذار).
+- مقدارهایی که روی app رفته‌اند می‌مانند. خالی گذاشتن کادر آن‌ها را پاک نمی‌کند؛ برای پاک کردن: `fly secrets unset <NAME> -a <app>`.
+- Secret `TUNNEL_LINK` (یا `TEST_LINK`) در هر دیپلوی لازم است، حتی اگر فقط SlipGate را عوض می‌کنی.
 
 **Variables** اختیاری (تب *Variables* همان صفحه): `FLY_APP_NAME` (نام app؛ باید در Fly یکتا باشد)، `FLY_REGION` (پیش‌فرض `fra`؛ اگر app از قبل وجود داشته باشد، region ماشین همان استفاده می‌شود و مقدار متفاوت اسکریپت را با توضیح متوقف می‌کند، چون Volume فقط در region همان ماشین کار می‌کند)، `FLY_ORG` (پیش‌فرض `personal`)، `FLY_VM_MEMORY` (پیش‌فرض `512`؛ `256` فقط برای نود ربکا است، [هزینه‌ها](#هزینهها))، `XRAY_PANEL` (`sanaei` یا `rebecca`)، و `FLY_AUTODEPLOY` = `true` برای دیپلوی دوباره با هر push. بعد از **Sync fork** هم workflow را دوباره اجرا کن (یا از `FLY_AUTODEPLOY` استفاده کن).
 
@@ -618,9 +673,72 @@ fly machine list                                     # باید دقیقاً ی�
 
 ---
 
+<a id="slipgate"></a>
+
 ## SlipGate (۱۰ تونل، در همان app)
 
-[SlipGate](https://github.com/anonvector/slipgate) (DNSTT، Slipstream، VayDNS، Soar، NaiveProxy) داخل **همان app در Fly.io** اجرا می‌شود، ولی اتصال‌هایش جداست و از تونل BackPack و سرور ایران رد نمی‌شود. در **Deploy to Fly.io** کادر `slipgate` را `yes` بگذارید و `slipgate_domain` را بنویسید. پنل BackPack در این حالت روی پورت `8443` است. روی Railway اجرا نمی‌شود. راهنمای کامل: [`slipgate/README.md`](slipgate/README.md).
+[SlipGate](https://github.com/anonvector/slipgate) داخل **همان app و همان ماشین Fly.io** اجرا می‌شود، ولی اتصال‌هایش کاملاً جداست و از تونل BackPack و سرور ایران رد نمی‌شود. کاربر با اپ **SlipNet** وصل می‌شود.
+
+| تونل | دامنه | نوع |
+|---|---|---|
+| `dnstt-socks` / `dnstt-ssh` (و NoizDNS) | `t.` / `ts.` | DNS |
+| `slipstream-socks` / `slipstream-ssh` | `s.` / `ss.` | DNS |
+| `vaydns-socks` / `vaydns-ssh` | `v.` / `vs.` | DNS |
+| `soar-direct` / `soar-ssh` | `r.` / `rs.` | DNS |
+| `naive-socks` / `naive-ssh` | خود دامنه | HTTPS روی 443 |
+
+### نیازها
+
+- اکانت Fly.io با کارت ثبت‌شده، و دیپلوی همین پروژه طبق [Fly.io](#flyio)
+- دامنه‌ای که رکوردهای DNS آن دست توست
+- Railway پشتیبانی نمی‌شود (ورودی عمومی UDP ندارد)
+
+### روشن کردن
+
+1. **Sync fork ← Update branch**
+2. **Actions ← Deploy to Fly.io ← Run workflow**: کادر `slipgate` = `yes` و `slipgate_domain` = دامنهٔ خودت
+3. در لاگ workflow، IPv4 اختصاصی و رکوردها چاپ می‌شود. این‌ها را بساز (مثال `mydomain.com`):
+
+| نوع | نام | مقدار |
+|---|---|---|
+| `A` | `ns` | IPv4 اختصاصی |
+| `A` | `@` | IPv4 اختصاصی |
+| `NS` | `t`، `ts`، `s`، `ss`، `v`، `vs`، `r`، `rs` (هر کدام یک رکورد) | `ns.mydomain.com` |
+
+در Cloudflare رکوردهای `A` باید **DNS only** باشند.
+
+4. workflow را دوباره اجرا کن و لینک‌ها را بردار:
+
+```bash
+fly logs -a <app>                              # حدود ۳۰ ثانیه بعد از شروع، بعد از [slipgate] Client configs
+fly ssh console -a <app> -C slipgate-links     # همهٔ لینک‌ها یک‌جا
+```
+
+لینک‌های `slipnet://` را در SlipNet وارد کن. **رمز داخل لینک است.**
+
+### چه چیزی عوض می‌شود
+
+- پنل BackPack به `https://<app>.fly.dev:8443/<path>/` می‌رود (443 مال NaiveProxy می‌شود).
+- حافظه 1024 مگابایت می‌شود (مگر خودت `memory` بدهی) و یک IPv4 اختصاصی گرفته می‌شود.
+- inboundها نباید از پورت‌های داخلی `8444`، `8081`، `51080` و `5310` تا `5317` استفاده کنند.
+
+### خاموش کردن
+
+workflow را با `slipgate` = `no` اجرا کن. پنل به 443 و حافظه به مقدار عادی برمی‌گردد. کلیدها روی Volume می‌مانند. **IPv4 اختصاصی خودکار آزاد نمی‌شود و هزینه‌اش ادامه دارد.** اگر لازمش نداری (و نود ربکای عمومی هم نداری):
+
+```bash
+fly ips list -a <app>
+fly ips allocate-v4 --shared -a <app>    # اگر IPv4 مشترک در لیست نبود
+fly ips release <IPv4-اختصاصی> -a <app>
+```
+
+### نکته‌های امنیتی
+
+- `soar-direct` رمز ندارد: هر کس دامنه و کلید عمومی آن را داشته باشد می‌تواند استفاده کند (فقط پورت‌های 53، 80، 443). اگر لازمش نداری `disable=soar-direct` بده.
+- کاربران SlipGate به پنل‌ها و سرویس‌های محلی ماشین دسترسی ندارند. اگر فایروال ساخته نشود، SlipGate روشن نمی‌شود.
+- شبکهٔ خصوصی سازمان Fly بسته نیست، پس لینک را فقط به افراد مطمئن بده.
+
+راهنمای کامل (تنظیمات، عیب‌یابی، جزئیات فنی): [`slipgate/README.md`](slipgate/README.md)
 
 ---
 
@@ -628,6 +746,7 @@ fly machine list                                     # باید دقیقاً ی�
 
 - **3x-ui: رمز را همان اول عوض کن** (اولین بار `admin` / `admin`). دامنهٔ Railway عمومی است و اسکن می‌شود (روی Fly.io فقط اگر پنل را عمومی کرده باشی). Web Base Path پنل را هم از تنظیمات 3x-ui می‌توانی عوض کنی.
 - **`REBECCA_NODE_BUNDLE` را هم محرمانه نگه دار** (فقط در Variables یا secretها). کلید خصوصی نود داخل آن است. اگر لو رفت، در پنل برای نود گواهی تازه بساز.
+- **لینک‌های `slipnet://` رمز دارند** و در `fly logs` هم دیده می‌شوند؛ لاگ را عمومی نفرست. اگر لو رفت، `SLIPGATE_PASSWORD` تازه بگذار و دیپلوی کن.
 - **`TUNNEL_LINK` (و `TEST_LINK`) را جایی غیر از Railway Variables یا secretهای Fly / GitHub ننویس** (نه در Fork، نه در چت، Issue یا لاگ). هر کس آن را داشته باشد می‌تواند به‌جای تو به سرور ایران وصل شود. اگر لو رفت، روی سرور ایران توکن را عوض کن و لینک تازه بگیر.
 - پنل BackPack **زیر مسیر محرمانه است و هر چیز بیرون از آن `404` می‌دهد.** مسیر تصادفی ساخته می‌شود؛ یک `PANEL_PASSWORD` قوی بگذار. در **Settings ← Security** می‌توانی ورود دومرحله‌ای هم روشن کنی.
 - بعد از ۵ رمز اشتباه، ورود ۱۰ دقیقه بسته می‌شود. پشت پروکسی پلتفرم (Railway، Fly.io) ممکن است همهٔ بازدیدکننده‌ها یک آی‌پی دیده شوند، پس چند تلاش اشتباه ممکن است همه را موقتاً قفل کند.
@@ -672,6 +791,12 @@ fly machine list                                     # باید دقیقاً ی�
 | Fly.io دو ماشین نشان می‌دهد | `fly scale count 1 -a <app>` (اسکریپت خودش این کار را می‌کند) |
 | تونل مدام قطع و وصل می‌شود | هر `TUNNEL_LINK` را فقط یک کانتینر باید داشته باشد؛ دومی اتصال اولی را می‌گیرد. Railway: Replicas روی ۱؛ Fly.io: یک ماشین؛ دیپلوی قدیمیِ جای دیگر را هم خاموش کن |
 | هشدار `sysctl` در لاگ تونل | بی‌خطر است؛ کانتینر اجازهٔ تغییر پارامتر کرنل ندارد |
+| با SlipGate، آدرس `https://<app>.fly.dev/<path>/` باز نمی‌شود | پنل روی پورت `8443` است |
+| `[slipgate] ERROR: the firewall could not be set up` | SlipGate عمداً روشن نشده؛ BackPack کار می‌کند. لاگ را در Issue بفرست (بدون لینک و رمز) |
+| لینک‌های SlipGate در لاگ کامل نیست | `fly ssh console -a <app> -C slipgate-links` |
+| تونل DNS وصل نمی‌شود | رکوردهای `NS` و `A ns` را بررسی کن، resolver دیگری در SlipNet امتحان کن و `fly logs` را ببین |
+| فقط NaiveProxy وصل نمی‌شود | رکورد `A` دامنه باید مستقیم به IPv4 اختصاصی باشد (بدون پروکسی Cloudflare) تا گواهی صادر شود |
+| تونلی که با `disable` خاموش شده برنمی‌گردد | مقدار روی app مانده: `fly secrets unset SLIPGATE_DISABLE -a <app>` |
 
 ---
 
@@ -682,7 +807,7 @@ fly machine list                                     # باید دقیقاً ی�
 
 | فایل | کار |
 |---|---|
-| `Dockerfile` | دو مرحله: یک مرحلهٔ موقت Debian که یک glibc کوچک می‌دهد، بعد ایمیج 3x-ui که `supervisor bash curl gawk xz` و `ip`، `tc`، `ss` و `ping` واقعی (iproute2 و iputils؛ ردیف‌های GRE، xDi و SNI در تست اتصال صدایشان می‌کنند) را نصب می‌کند، باینری BackPack (تأیید با `SHA256SUMS`) را دانلود می‌کند، هسته‌های کمکی BackPack را نصب می‌کند (از طریق `helpers.sh`؛ اگر یکی نباشد build خطا می‌دهد)، `rebecca-node` و Xray (ورژن ثابت، تأیید با `rebecca.sha256`) را دانلود می‌کند و اسکریپت‌ها را کپی می‌کند |
+| `Dockerfile` | سه مرحله: یک مرحلهٔ موقت Debian که یک glibc کوچک می‌دهد، یک مرحلهٔ Debian برای SlipGate (فقط `amd64`، ورژن ثابت با SHA256) که در `/opt/slipgate` کپی می‌شود، و ایمیج 3x-ui که `supervisor bash curl gawk xz` و `ip`، `tc`، `ss` و `ping` واقعی (iproute2 و iputils؛ ردیف‌های GRE، xDi و SNI در تست اتصال صدایشان می‌کنند) را نصب می‌کند، باینری BackPack (تأیید با `SHA256SUMS`) را دانلود می‌کند، هسته‌های کمکی BackPack را نصب می‌کند (از طریق `helpers.sh`؛ اگر یکی نباشد build خطا می‌دهد)، `rebecca-node` و Xray (ورژن ثابت، تأیید با `rebecca.sha256`) را دانلود می‌کند و اسکریپت‌ها را کپی می‌کند |
 | `helpers.sh` | هسته‌های کمکی BackPack (NaiveProxy، sing-box، Xray) را نصب و بررسی می‌کند: ریلیزهایی که BackPack ثابت کرده، با SHA256، در `/usr/local/lib/backpack/helpers/`. `install` و `verify` موقع build اجرا می‌شوند (خطا یعنی خطای build)؛ `verify` با هر شروع دوباره اجرا می‌شود و خط‌های `[helpers]` را چاپ می‌کند |
 | `entrypoint.sh` | `XRAY_PANEL` را می‌خواند و همان حالت را آماده می‌کند (3x-ui: دیتابیس و پورت `2053` که با هر شروع دوباره تنظیم می‌شود)، وضعیت هسته‌ها را گزارش می‌دهد (`helpers.sh verify`؛ کانتینر را هیچ‌وقت متوقف نمی‌کند)، `panel-config.sh` را اجرا می‌کند، بعد `exec supervisord` |
 | `supervisord.conf` | برنامه‌ها: `backpack-webui`، `backpack-monitor` و `tunnel-setup` و `connection-test` (هر دو یک‌بار مصرف)؛ فایل پنلِ انتخاب‌شده را هم می‌خواند |
@@ -698,7 +823,14 @@ fly machine list                                     # باید دقیقاً ی�
 | `fly.toml` | تنظیمات Fly.io: یک ماشین، بدون توقف خودکار، Volume روی `/etc/x-ui`. Railway آن را نادیده می‌گیرد |
 | `fly-deploy.sh` | دیپلوی Fly.io با یک فرمان (app، Volume، secrets، دیپلوی، چک یک‌ماشین)؛ workflow یا خودت اجرایش می‌کنی |
 | `.github/workflows/fly-deploy.yml` | GitHub Action با نام *Deploy to Fly.io* که `fly-deploy.sh` را اجرا می‌کند |
+| `railway-deploy.sh` | دیپلوی Railway با یک فرمان (پروژه، سرویس، Volume، متغیرها، دامنه) |
+| `.github/workflows/railway-deploy.yml` | GitHub Action با نام *Deploy to Railway*؛ راهنما: [RAILWAY_FA.md](RAILWAY_FA.md) |
 | `.dockerignore` | مستندات و فایل‌های Fly را از ایمیج بیرون نگه می‌دارد |
+| `slipgate/start.sh` | محیط chroot و فایروال SlipGate را آماده می‌کند و `entrypoint.sh` آن را اجرا می‌کند |
+| `slipgate/entrypoint.sh` | کلیدها، رمز، تنظیمات و لینک‌ها را می‌سازد و همهٔ پروسه‌های SlipGate را اجرا می‌کند |
+| `slipgate/links.sh` | دستور `slipgate-links` |
+| `slipgate/panel-slipgate.conf` | برنامهٔ supervisord؛ فقط وقتی `SLIPGATE_DOMAIN` تنظیم است |
+| `slipgate/README.md` | راهنمای کامل SlipGate |
 
 </details>
 
@@ -743,7 +875,7 @@ docker run --rm -it \
   backpack-railway
 ```
 
-بعد `http://localhost:7777/k7Hq2mVx9TnPaw/` پنل BackPack و `http://localhost:2053/` پنل 3x-ui است. ایمیج برای `amd64` و `arm64` ساخته می‌شود.
+بعد `http://localhost:7777/k7Hq2mVx9TnPaw/` پنل BackPack و `http://localhost:2053/` پنل 3x-ui است. ایمیج برای `amd64` و `arm64` ساخته می‌شود (SlipGate فقط در `amd64` است و فقط روی Fly.io اجرا می‌شود).
 
 </details>
 
@@ -763,7 +895,7 @@ docker run --rm -it \
 
 ## لایسنس و اعتبار
 
-این مخزن BackPack، 3x-ui و rebecca-node را بازتوزیع نمی‌کند؛ هنگام build از منبع رسمی‌شان می‌گیرد.
+این مخزن BackPack، 3x-ui، rebecca-node و SlipGate را بازتوزیع نمی‌کند؛ هنگام build از منبع رسمی‌شان می‌گیرد.
 
 - **BackPack** از **امین محمدی (AminMGMT)** تحت **GNU Affero General Public License v3.0** منتشر شده: <https://github.com/AminMGMT/BackPack>. مجوز فقط برای کد است؛ نام «BackPack» و لوگویش متعلق به نویسنده است ([TRADEMARK](https://github.com/AminMGMT/BackPack/blob/main/TRADEMARK.md)) و به معنی رسمی بودن این مخزن نیست. گفتن اینکه این پروژه «بر پایهٔ BackPack است یا با آن سازگار است» آزاد است. خط زیر طبق [NOTICE](https://github.com/AminMGMT/BackPack/blob/main/NOTICE) باید بدون تغییر بماند (Forkها هم):
 
@@ -778,6 +910,7 @@ https://github.com/AminMGMT/BackPack
 
 - **3x-ui** از **MHSanaei** تحت GPL-3.0: <https://github.com/MHSanaei/3x-ui>.
 - **rebecca-node** از پروژهٔ [Rebecca](https://github.com/rebeccapanel/Rebecca) تحت AGPL-3.0: <https://github.com/rebeccapanel/rebecca-node>. **Xray-core** از XTLS تحت MPL-2.0: <https://github.com/XTLS/Xray-core>.
+- **SlipGate** از **anonvector** تحت AGPL-3.0: <https://github.com/anonvector/slipgate>. هنگام build از ریلیز رسمی گرفته می‌شود.
 - **supervisor** و **Alpine Linux** هم در ایمیج هستند و هر کدام لایسنس خودشان را دارند.
 - بقیهٔ مستندات BackPack در [مخزن اصلی](https://github.com/AminMGMT/BackPack) است؛ هر صفحهٔ آنجا یک خلاصهٔ فارسی هم دارد.
 
