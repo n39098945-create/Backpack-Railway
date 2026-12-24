@@ -60,7 +60,7 @@ FROM ghcr.io/mhsanaei/3x-ui:latest
 # Connection Test needs the real ones of: the GRE row runs `ip link add ... type gre key N`, the
 # L3 rows (xDi, SNI) run `tc qdisc replace` and set the queue length, and the path checks use
 # `ss` and `ping -M do`. They only matter where the host grants CAP_NET_ADMIN and /dev/net/tun.
-RUN apk add --no-cache supervisor bash curl gawk xz iproute2 iproute2-tc iproute2-ss iputils-ping iptables ip6tables iptables-legacy \
+RUN apk add --no-cache supervisor bash curl gawk xz iproute2 iproute2-tc iproute2-ss iputils-ping nftables \
     && mkdir -p /etc/supervisor/conf.d /etc/supervisor/custom.d /etc/supervisor/panel.d /etc/systemd/system /etc/backpack /var/log \
     # BackPack calls sudo; there is nobody to elevate to in a container
     && printf '#!/bin/bash\nexec "$@"\n' > /usr/bin/sudo && chmod +x /usr/bin/sudo \

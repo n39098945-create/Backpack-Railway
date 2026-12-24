@@ -15,15 +15,31 @@ cp /etc/hosts /etc/resolv.conf "$ROOT/etc/"
 
 # SlipGate's SSH, SOCKS, SOAR and NaiveProxy users must not reach the panels on this machine.
 # None of those processes is root; they may open one local connection only: the tunnel SSH server.
-firewall() {
-    local ipt=$1
-    $ipt -N SLIPGATE 2>/dev/null || $ipt -F SLIPGATE || return 1
-    if [ "${ipt%%6*}" = "$ipt" ]; then $ipt -A SLIPGATE -p tcp -d 127.0.0.2 --dport 22 -j RETURN || return 1; fi
-    $ipt -A SLIPGATE -m owner ! --uid-owner 0 -j REJECT || return 1
-    $ipt -C OUTPUT -o lo -p tcp --syn -j SLIPGATE 2>/dev/null || $ipt -A OUTPUT -o lo -p tcp --syn -j SLIPGATE
+# Written with nft's own "meta skuid": Fly.io's kernel lacks the module behind `iptables -m owner`.
+firewall() {  # <ip|ip6> <verdict> [rule for the tunnel SSH server]
+    nft -f - <<NFT
+table $1 slipgate
+delete table $1 slipgate
+table $1 slipgate {
+    chain output {
+        type filter hook output priority 0; policy accept;
+        oifname != "lo" accept
+        meta l4proto != tcp accept
+        tcp flags & (fin | syn | rst | ack) != syn accept
+        ${3:-}
+        meta skuid != 0 $2
+    }
 }
-firewall iptables || firewall iptables-legacy || die "the firewall could not be set up, so SlipGate is not started."
-firewall ip6tables || firewall ip6tables-legacy || die "the IPv6 firewall could not be set up, so SlipGate is not started."
+NFT
+}
+# "reject" answers at once; "drop" is there for a kernel without the reject module.
+for family in ip ip6; do
+    ssh_rule=""
+    [ "$family" = ip6 ] || ssh_rule="ip daddr 127.0.0.2 tcp dport 22 accept"
+    firewall "$family" "reject with tcp reset" "$ssh_rule" || firewall "$family" drop "$ssh_rule" \
+        || die "the $family firewall could not be set up, so SlipGate is not started."
+done
+echo "[slipgate] firewall ready: tunnel users cannot reach the services of this machine."
 
 exec env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     $(env | grep -E '^SLIPGATE_[A-Z_]+=[^[:space:]]*$' || true) SLIPGATE=true \

@@ -23,7 +23,17 @@ for _ in $(seq 1 10); do
     [[ $PUB =~ ^[0-9a-f]{64}$ && $SOAR_PUB == *= && $CREDS == *:* ]] && break
     sleep 6
 done
-[[ $PUB =~ ^[0-9a-f]{64}$ && $SOAR_PUB == *= && $CREDS == *:* ]] || fail "could not read the keys and credentials from the machine"
+[[ $PUB =~ ^[0-9a-f]{64}$ && $SOAR_PUB == *= && $CREDS == *:* ]] || {
+    # Say why, from the machine itself. Only SlipGate's own lines: none of them holds a password.
+    echo "--- SlipGate lines of the app's log ---"
+    fly logs --app "$APP" --no-tail 2>&1 | grep -E '\[slipgate\]|iptables|ip6tables|mount:|spawned: .slipgate|exited: slipgate|slipgate entered' \
+        | grep -v 'slipnet://' | tail -n 30
+    echo "--- files in /etc/x-ui/slipgate ---"
+    fly ssh console --app "$APP" -C "ls /etc/x-ui/slipgate" 2>&1 | tail -n 15
+    echo "--- program status ---"
+    fly ssh console --app "$APP" -C "supervisorctl status" 2>&1 | tail -n 10
+    fail "could not read the keys and credentials from the machine"
+}
 echo "::add-mask::${CREDS#*:}"
 echo "::add-mask::$CREDS"
 USER_NAME=${CREDS%%:*}
