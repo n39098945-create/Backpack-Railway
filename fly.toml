@@ -1,96 +1,56 @@
-# Fly.io settings for Backpack-Railway. Railway ignores this file.
+# fly.toml app configuration file generated for backpack-railway on 2027-01-02T08:09:09Z
 #
-# Easiest: run the "Deploy to Fly.io" GitHub Action, or `bash deploy/fly-deploy.sh` (see the README).
-# Both create the app and the volume, set the secrets and deploy ONE machine, and they use your
-# own app name and region in place of the `app` and `primary_region` lines below.
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
 #
-# By hand instead: change the app name below (it must be unique across all of Fly.io), then,
-# from the folder that holds this file:
-#
-#   fly apps create <the same name>
-#   fly volumes create xui_data --size 1 --region fra     # same region as primary_region
-#   fly secrets set TUNNEL_LINK='backpack://...' PANEL_PASSWORD='...'
-#   # optional, to be a Rebecca node instead:  XRAY_PANEL=rebecca REBECCA_NODE_BUNDLE="$(cat node_install_bundle.pem)"
-#   fly deploy --ha=false
-#   fly machine list                                      # must show exactly ONE machine
-#
-# Why these settings:
-#   * The tunnel only makes OUTBOUND connections, so Fly sees an app with no incoming
-#     traffic and would stop its machine after a few minutes. auto_stop_machines = "off"
-#     (with auto_start_machines = false) turns that off.
-#   * A first deploy creates two machines by default. Two machines with the same TUNNEL_LINK
-#     take the tunnel away from each other, and each has its own empty 3x-ui database.
-#     --ha=false, plus the volume below, keeps it to one machine.
-#   * 512 MB + 512 MB swap: x-ui, xray and BackPack are tight in the 256 MB default.
-#     Fly bills the memory you reserve, about $6 per GB per month: a Rebecca node alone is far
-#     smaller, so deploy/fly-deploy.sh can set 256 with FLY_VM_MEMORY=256 (it rewrites the `memory` line
-#     of its own copy of this file; by hand, edit the line in [[vm]] below).
 
-app = "CHANGE-ME-unique-app-name"
-primary_region = "fra"            # any Fly region code; keep the volume in the same one
-kill_signal = "SIGTERM"           # supervisord stops x-ui and the tunnel cleanly on SIGTERM
-kill_timeout = 30
+app = 'backpack-railway'
+primary_region = 'fra'
+kill_signal = 'SIGTERM'
+kill_timeout = '30s'
 swap_size_mb = 512
 
 [build]
-  dockerfile = "Dockerfile"
-  # Optional parts are built only when asked for. A plain `fly deploy` (or Fly's GitHub integration)
-  # cannot see secrets while building, so name them here (deploy/fly-deploy.sh does it by itself):
-  # [build.args]
-  #   WITH_EZTUNNEL = "yes"    # also: WITH_CTUNNEL, WITH_DNS, WITH_SLIPGATE, WITH_GOOSE
+  dockerfile = 'Dockerfile'
 
-# If the container ever exits, bring it back (the default only retries a few times).
-[[restart]]
-  policy = "always"
+[[mounts]]
+  source = 'xui_data'
+  destination = '/etc/x-ui'
+  initial_size = '1gb'
 
-[[vm]]
-  memory = "512mb"
-  cpu_kind = "shared"
-  cpus = 1
-
-# Keeps the 3x-ui data (inbounds, users, admin password) across deploys. A Rebecca node uses the
-# same volume (under /etc/x-ui/rebecca-node), so XRAY_PANEL can be switched without changes.
-[mounts]
-  source = "xui_data"
-  destination = "/etc/x-ui"
-  initial_size = "1gb"
-
-# --- public ports ---
-# Keep this part LAST: deploy/fly-deploy.sh replaces everything from the line above to the end of the file
-# with the same ports, adjusted to your settings (PANEL_PORT, SlipGate, Rebecca mode).
-#   7777      the BackPack web panel, https://<app>.fly.dev:7777/<path>/ (only under the secret path
-#             printed in the logs)
-#   the rest  the ports Cloudflare proxies, passed through as they are to the same port in the
-#             container, for your Xray inbounds (TLS, if any, is done by Xray)
-#   2053      the 3x-ui panel, https://<app>.fly.dev:2053/ (never on admin/admin: XUI_PASSWORD, or a
-#             random password in the logs). In Rebecca mode deploy/fly-deploy.sh passes 2053 through as is.
+[http_service]
+  internal_port = 2053
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
 
 [[services]]
-  protocol = "tcp"
+  protocol = 'tcp'
   internal_port = 7777
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = false
   min_machines_running = 1
 
   [[services.ports]]
     port = 7777
-    handlers = ["tls", "http"]
+    handlers = ['tls', 'http']
 
 [[services]]
-  protocol = "tcp"
+  protocol = 'tcp'
   internal_port = 2053
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = false
   min_machines_running = 1
 
   [[services.ports]]
     port = 2053
-    handlers = ["tls", "http"]
+    handlers = ['tls', 'http']
 
 [[services]]
-  protocol = "tcp"
+  protocol = 'tcp'
   internal_port = 80
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = false
   min_machines_running = 1
 
@@ -98,9 +58,9 @@ swap_size_mb = 512
     port = 80
 
 [[services]]
-  protocol = "tcp"
+  protocol = 'tcp'
   internal_port = 8080
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = false
   min_machines_running = 1
 
@@ -108,9 +68,9 @@ swap_size_mb = 512
     port = 8080
 
 [[services]]
-  protocol = "tcp"
+  protocol = 'tcp'
   internal_port = 8880
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = false
   min_machines_running = 1
 
@@ -118,9 +78,9 @@ swap_size_mb = 512
     port = 8880
 
 [[services]]
-  protocol = "tcp"
+  protocol = 'tcp'
   internal_port = 2052
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = false
   min_machines_running = 1
 
@@ -128,9 +88,9 @@ swap_size_mb = 512
     port = 2052
 
 [[services]]
-  protocol = "tcp"
+  protocol = 'tcp'
   internal_port = 2082
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = false
   min_machines_running = 1
 
@@ -138,9 +98,9 @@ swap_size_mb = 512
     port = 2082
 
 [[services]]
-  protocol = "tcp"
+  protocol = 'tcp'
   internal_port = 2086
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = false
   min_machines_running = 1
 
@@ -148,9 +108,9 @@ swap_size_mb = 512
     port = 2086
 
 [[services]]
-  protocol = "tcp"
+  protocol = 'tcp'
   internal_port = 2095
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = false
   min_machines_running = 1
 
@@ -158,9 +118,9 @@ swap_size_mb = 512
     port = 2095
 
 [[services]]
-  protocol = "tcp"
+  protocol = 'tcp'
   internal_port = 443
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = false
   min_machines_running = 1
 
@@ -168,9 +128,9 @@ swap_size_mb = 512
     port = 443
 
 [[services]]
-  protocol = "tcp"
+  protocol = 'tcp'
   internal_port = 2083
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = false
   min_machines_running = 1
 
@@ -178,9 +138,9 @@ swap_size_mb = 512
     port = 2083
 
 [[services]]
-  protocol = "tcp"
+  protocol = 'tcp'
   internal_port = 2087
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = false
   min_machines_running = 1
 
@@ -188,9 +148,9 @@ swap_size_mb = 512
     port = 2087
 
 [[services]]
-  protocol = "tcp"
+  protocol = 'tcp'
   internal_port = 2096
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = false
   min_machines_running = 1
 
@@ -198,11 +158,19 @@ swap_size_mb = 512
     port = 2096
 
 [[services]]
-  protocol = "tcp"
+  protocol = 'tcp'
   internal_port = 8443
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = false
   min_machines_running = 1
 
   [[services.ports]]
     port = 8443
+
+[[restart]]
+  policy = 'always'
+
+[[vm]]
+  memory = '256mb'
+  cpu_kind = 'shared'
+  cpus = 1
